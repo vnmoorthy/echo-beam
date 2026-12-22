@@ -5,7 +5,7 @@ export function cacheCavern(cave) {
   canvas.width = cave.pixelWidth;
   canvas.height = cave.pixelHeight;
   const context = canvas.getContext('2d');
-  const contours = marchingSquares(cave.grid).map((loop) => smoothClosed(loop, 2));
+  const contours = cavernContours(cave);
   const path = new Path2D();
   for (const loop of contours) {
     if (loop.length < 4) continue;
@@ -23,6 +23,24 @@ export function cacheCavern(cave) {
   context.strokeStyle = '#58707d';
   context.stroke(path);
   return { canvas, contours };
+}
+
+export function cavernContours(cave) {
+  return marchingSquares(cave.grid).map((loop) => smoothClosed(loop, 2));
+}
+
+export function pointInOpenCave(x, y, contours) {
+  let inside = false;
+  for (const loop of contours) {
+    if (loop.length < 4) continue;
+    for (let index = 0, previous = loop.length - 1; index < loop.length; previous = index, index += 1) {
+      const first = loop[previous];
+      const second = loop[index];
+      const crosses = (first.y > y) !== (second.y > y);
+      if (crosses && x < ((second.x - first.x) * (y - first.y)) / (second.y - first.y) + first.x) inside = !inside;
+    }
+  }
+  return inside;
 }
 
 function marchingSquares(grid) {

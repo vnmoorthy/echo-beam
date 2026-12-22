@@ -9,7 +9,7 @@ export function createRenderer(canvas) {
     red: makeGlowSprite('rgba(255,67,25,1)', 58, 5),
     cyan: makeGlowSprite('rgba(127,236,255,1)', 34, 3),
     danger: makeGlowSprite('rgba(255,35,28,1)', 42, 4),
-    playerLight: makeLightSprite('rgba(255,239,207,1)', 420),
+    playerLight: makeLightSprite('rgba(255,224,176,1)', 420, 'rgba(255,248,220,1)'),
     echoLight: makeLightSprite('rgba(255,116,82,1)', 300),
     cyanLight: makeLightSprite('rgba(170,241,255,1)', 90),
     exitLight: makeLightSprite('rgba(177,248,255,1)', 170),
@@ -40,7 +40,7 @@ export function createRenderer(canvas) {
     caveSource = cave;
     const cached = cacheCavern(cave);
     rock = cached.canvas;
-    openPath = makeOpenPath(cave, cached.contours);
+    openPath = makeOpenPath(cached.contours);
     lightLayer = makeLayer(cave.pixelWidth, cave.pixelHeight);
     lightContext = lightLayer.getContext('2d');
     memoryLayer = makeLayer(cave.pixelWidth, cave.pixelHeight);
@@ -107,9 +107,8 @@ function makeLayer(width, height) {
   return canvas;
 }
 
-function makeOpenPath(cave, contours) {
+function makeOpenPath(contours) {
   const path = new Path2D();
-  path.rect(0, 0, cave.pixelWidth, cave.pixelHeight);
   for (const loop of contours) {
     if (loop.length < 4) continue;
     path.moveTo(loop[0].x, loop[0].y);

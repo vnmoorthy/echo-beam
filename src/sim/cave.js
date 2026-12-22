@@ -17,7 +17,8 @@ export function generateCavern(seed, index) {
   const exit = { x: width - 3, y: 12 + Math.floor(random() * 8) };
   const safeHallEnd = (start.x + 0.5) * TILE + 235 * 6;
   const path = makeRoute(start, exit, random, index, safeHallEnd / TILE);
-  const route = smoothRoute(path.map(tileCenter), 2);
+  const waypoints = path.map(tileCenter);
+  const route = smoothRoute(waypoints, 2);
   const radius = CORRIDOR_RADII[index];
 
   for (let segment = 1; segment < route.length; segment += 1) {
@@ -65,7 +66,7 @@ export function generateCavern(seed, index) {
     start,
     exit,
     route,
-    waypoints: path.map(tileCenter),
+    waypoints: waypoints.map((point) => nearestOpenWaypoint(point, grid)),
     forks,
     shortcut,
     lumens,
@@ -207,6 +208,25 @@ function smoothRoute(points, iterations) {
     smoothed = next;
   }
   return smoothed;
+}
+
+function nearestOpenWaypoint(point, grid) {
+  const tileX = Math.floor(point.x / TILE);
+  const tileY = Math.floor(point.y / TILE);
+  if (grid[tileY]?.[tileX] === 0) return point;
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (let y = 0; y < grid.length; y += 1) {
+    for (let x = 0; x < grid[y].length; x += 1) {
+      if (grid[y][x] !== 0) continue;
+      const candidate = tileCenter({ x, y });
+      const distance = (candidate.x - point.x) ** 2 + (candidate.y - point.y) ** 2;
+      if (distance >= nearestDistance) continue;
+      nearest = candidate;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
 }
 
 function carveSegment(grid, first, second, radiusAt) {

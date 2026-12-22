@@ -14,15 +14,17 @@ export function makeGlowSprite(color, radius, coreRadius = radius * 0.22) {
   return { canvas, radius };
 }
 
-export function makeLightSprite(color, radius) {
+export function makeLightSprite(color, radius, centerColor = color) {
   const canvas = document.createElement('canvas');
   canvas.width = radius * 2;
   canvas.height = radius * 2;
   const context = canvas.getContext('2d');
   const gradient = context.createRadialGradient(radius, radius, 0, radius, radius, radius);
-  gradient.addColorStop(0, color);
-  gradient.addColorStop(0.32, alpha(color, 0.94));
-  gradient.addColorStop(0.7, alpha(color, 0.48));
+  gradient.addColorStop(0, centerColor);
+  gradient.addColorStop(0.12, centerColor);
+  gradient.addColorStop(0.38, alpha(color, 0.82));
+  gradient.addColorStop(0.68, alpha(color, 0.38));
+  gradient.addColorStop(0.88, alpha(color, 0.08));
   gradient.addColorStop(1, alpha(color, 0));
   context.fillStyle = gradient;
   context.fillRect(0, 0, canvas.width, canvas.height);
