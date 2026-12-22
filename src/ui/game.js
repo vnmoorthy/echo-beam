@@ -6,6 +6,7 @@ import { dailySeed } from '../sim/random.js';
 import { MAX_TRAIL, STEP } from '../sim/state.js';
 import { startRun, stepSimulation } from '../sim/step.js';
 import { raceSummary, runSentence } from './result.js';
+import { createTouchControls } from './touch.js';
 
 export function startGame() {
   const canvas = document.querySelector('#game');
@@ -42,7 +43,12 @@ export function startGame() {
   let view = null;
   let frameErrorLogged = false;
 
+  const touch = createTouchControls({
+    onPause: () => command('pause'),
+    onDash: (pressed) => input.setDash(pressed)
+  });
   const input = createInput(window, {
+    tilt: touch.tilt,
     onFirstInput: () => audio.unlock(),
     onSteer: () => {
       if (menu) play(selectedSeed);
@@ -52,6 +58,7 @@ export function startGame() {
   });
 
   elements.again.addEventListener('click', () => {
+    touch.begin();
     if (paused) command('pause');
     else if (menu) play(selectedSeed);
     else command('restart');
@@ -93,6 +100,7 @@ export function startGame() {
     }
     if (name === 'pause' && !menu && state.phase === 'playing') {
       paused = !paused;
+      input.release();
       if (paused) showPause();
       else hideOverlay();
       return;
@@ -113,7 +121,12 @@ export function startGame() {
   function setOverlayVisible(visible) {
     elements.overlay.classList.toggle('visible', visible);
     document.body.classList.toggle('menu-open', visible);
-    if (!visible) elements.hint.textContent = '';
+    touch.setPlaying(!visible);
+    document.body.classList.toggle('paused', paused);
+    if (visible) return;
+    elements.hint.textContent = '';
+    // A focused button would otherwise be clicked by Space, which is also the dash key.
+    document.activeElement?.blur();
   }
 
   function showMenu() {
@@ -127,7 +140,7 @@ export function startGame() {
 
   function showPause() {
     elements.title.textContent = 'Paused';
-    elements.detail.textContent = 'P or Escape to continue';
+    elements.detail.textContent = touch.available ? 'Tap Resume to continue' : 'P or Escape to continue';
     elements.sentence.textContent = '';
     elements.resultScore.hidden = true;
     elements.again.textContent = 'Resume';
@@ -154,7 +167,7 @@ export function startGame() {
     if (menu || paused || state.phase !== 'playing') {
       elements.hint.textContent = '';
     } else if (state.time < 10) {
-      elements.hint.textContent = state.time < 3.4 ? 'Steer' : state.time < 6.8 ? 'Collect light' : 'Beat Echo';
+      elements.hint.textContent = state.time < 3.4 ? touch.hint() : state.time < 6.8 ? 'Collect light' : 'Beat Echo';
     } else elements.hint.textContent = '';
   }
 
@@ -193,6 +206,8 @@ export function startGame() {
       }
       audio.update(state);
       audio.handleEvents(state.events);
+      if (!menu) touch.vibrate(state.events);
+      touch.drawStick(menu || paused || state.phase !== 'playing' ? null : input.stick);
       view = renderer.render(state, window.innerWidth, window.innerHeight, delta, {
         showCollapse: !menu && !paused && state.phase === 'playing'
       });
@@ -209,8 +224,16 @@ export function startGame() {
     }
   }
 
+  function onVisibility() {
+    lastTime = performance.now();
+    if (document.hidden) {
+      if (!paused) command('pause');
+    } else touch.keepAwake();
+  }
+
   resize();
   window.addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', onVisibility);
   showMenu();
   requestAnimationFrame(frame);
 
@@ -236,6 +259,7 @@ export function startGame() {
     destroy() {
       input.destroy();
       window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', onVisibility);
     }
   };
 }

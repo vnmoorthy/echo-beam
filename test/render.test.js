@@ -1,7 +1,55 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cavernContours, pointInOpenCave } from '../src/render/cave.js';
+import { buildDistanceField, exactEdt } from '../src/render/gl/distance.js';
+import { selectLights } from '../src/render/gl/lights.js';
+import { selectRendererKind } from '../src/render/gl/support.js';
 import { generateCavern, TILE, tileCenter } from '../src/sim/cave.js';
+
+test('exact EDT preserves squared Euclidean distances', () => {
+  const mask = new Uint8Array([0, 0, 0, 0, 1, 0, 0, 0, 0]);
+  assert.deepEqual(Array.from(exactEdt(mask, 3, 3, 1)), [2, 1, 2, 1, 0, 1, 2, 1, 2]);
+  const corner = new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(Array.from(exactEdt(corner, 3, 3, 1)), [0, 1, 4, 1, 2, 5, 4, 5, 8]);
+});
+
+test('cave distance field is positive in open space with exact values', () => {
+  const contours = [[
+    { x: 2, y: 2 },
+    { x: 10, y: 2 },
+    { x: 10, y: 10 },
+    { x: 2, y: 10 }
+  ]];
+  const field = buildDistanceField(contours, 12, 12, 1);
+  assert.equal(field.data[6 * field.width + 6], 4);
+  assert.equal(field.data[6 * field.width + 2], 1);
+  assert.equal(field.data[6 * field.width + 1], -1);
+});
+
+test('light selection keeps key lights and chooses nearest untaken lumens', () => {
+  const state = {
+    player: { x: 0, y: 0, dead: false },
+    echo: { x: 5, y: 0, dead: false },
+    cave: {
+      exit: { x: 20, y: 4 },
+      devourers: [],
+      lumens: Array.from({ length: 20 }, (_, index) => ({ x: 10 + index * 10, y: 0, taken: index === 0, rich: false }))
+    }
+  };
+  const lights = selectLights(state);
+  assert.equal(lights.length, 16);
+  assert.deepEqual(lights.slice(0, 3).map((light) => light.kind), ['player', 'echo', 'exit']);
+  assert.equal(lights[3].kind, 'lumen');
+  assert.equal(lights[3].x, 20);
+  assert.ok(lights.every((light) => light.x !== 10));
+});
+
+test('renderer fallback requires WebGL2 and renderable half-float targets', () => {
+  assert.equal(selectRendererKind({ webgl2: true, halfFloat: true }), 'gl');
+  assert.equal(selectRendererKind({ force2d: true, webgl2: true, halfFloat: true }), '2d');
+  assert.equal(selectRendererKind({ webgl2: false, halfFloat: true }), '2d');
+  assert.equal(selectRendererKind({ webgl2: true, halfFloat: false }), '2d');
+});
 
 test('open cave contours contain routes and exclude deep rock', () => {
   for (let seed = 1; seed <= 20; seed += 1) {

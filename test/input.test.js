@@ -29,7 +29,7 @@ test('window input handles pointers, buttons, release, and keyboard priority', (
   assert.equal(prevented, true);
 
   target.emit('pointerdown', { pointerId: 2, clientX: 400, clientY: 400, preventDefault() {} });
-  assert.deepEqual(input.get(), { x: 0, y: 0, dash: true });
+  assert.deepEqual(input.get(), { x: 100, y: 0, dash: true }, 'a second pointer dashes without dropping the steering');
   target.emit('pointerup', { pointerId: 2 });
   assert.deepEqual(input.get(), { x: 100, y: 0, dash: false });
   target.emit('pointerup', { pointerId: 1 });
@@ -58,3 +58,41 @@ function fakeTarget() {
     }
   };
 }
+
+test('touch uses a floating stick and a second finger dashes', () => {
+  const target = fakeTarget();
+  const input = createInput(target);
+  const touch = (type, pointerId, clientX, clientY, timeStamp = 0) => target.emit(type, { pointerType: 'touch', pointerId, clientX, clientY, timeStamp });
+  touch('pointerdown', 1, 100, 400);
+  assert.deepEqual(input.get(), { x: 0, y: 0, dash: false });
+  touch('pointermove', 1, 106, 400);
+  assert.deepEqual(input.get(), { x: 0, y: 0, dash: false }, 'inside the dead zone');
+  touch('pointermove', 1, 100, 360);
+  assert.deepEqual(input.get(), { x: 0, y: -40, dash: false });
+  touch('pointermove', 1, 300, 400);
+  assert.ok(Math.abs(Math.hypot(input.get().x, input.get().y) - 70) < 1e-9, 'the origin follows the finger');
+  touch('pointerdown', 2, 500, 400);
+  assert.equal(input.get().dash, true);
+  touch('pointerup', 2, 500, 400);
+  assert.equal(input.get().dash, false);
+  input.setDash(true);
+  assert.equal(input.get().dash, true);
+  input.release();
+  assert.deepEqual(input.get(), { x: 0, y: 0, dash: false });
+  input.destroy();
+});
+
+test('with tilt on, a tap dashes and a drag takes over steering', () => {
+  const target = fakeTarget();
+  const input = createInput(target, { tilt: { enabled: true, get: () => ({ x: 9, y: 0 }) } });
+  const touch = (type, clientX, timeStamp) => target.emit(type, { pointerType: 'touch', pointerId: 1, clientX, clientY: 300, timeStamp });
+  assert.deepEqual(input.get(), { x: 9, y: 0, dash: false });
+  touch('pointerdown', 200, 1000);
+  assert.deepEqual(input.get(), { x: 9, y: 0, dash: false }, 'a resting finger does not stop tilt');
+  touch('pointerup', 200, 1100);
+  assert.deepEqual(input.get(), { x: 9, y: 0, dash: true });
+  touch('pointerdown', 200, 2000);
+  touch('pointermove', 160, 2050);
+  assert.deepEqual([input.get().x, input.get().y], [-40, 0]);
+  input.destroy();
+});

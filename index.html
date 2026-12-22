@@ -2,9 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#000000">
+    <meta name="description" content="You are a beam of light racing your own recorded Echo through five caverns.">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Echo Beam">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>Echo Beam</title>
+    <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+    <link rel="manifest" href="./manifest.webmanifest">
     <link rel="stylesheet" href="./styles.css">
   </head>
   <body>
@@ -21,6 +28,9 @@
         <span id="risk">Multiplier at risk</span>
       </div>
     </header>
+    <button id="pause" class="touch-only round" type="button" aria-label="Pause"><i></i><i></i></button>
+    <button id="dash" class="touch-only round" type="button">Dash</button>
+    <div id="stick" aria-hidden="true"><span></span></div>
     <div id="hint" aria-live="polite"></div>
     <div id="overlay" class="visible">
       <h1 id="overlay-title">Echo Beam</h1>
@@ -33,8 +43,13 @@
           <button id="daily" class="link" type="button">Daily</button>
           <button id="new-cave" class="link" type="button">New cave</button>
         </div>
+        <div id="tilt-settings" class="secondary-actions" hidden>
+          <button id="tilt" class="switch" type="button" role="switch" aria-checked="false">Tilt to steer<i></i></button>
+          <button id="recentre" class="link" type="button" hidden>Re-centre tilt</button>
+        </div>
       </div>
     </div>
+    <div id="notice" role="status"></div>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>
