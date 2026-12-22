@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#000000">
+    <title>Echo Beam</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <canvas id="game" aria-label="Echo Beam cavern"></canvas>
+    <header class="hud">
+      <div class="hud-row">
+        <span id="score">0</span>
+        <span id="multiplier">x1.0</span>
+        <span id="cavern">1/5</span>
+      </div>
+      <div class="trail-meter"><div id="trail"></div></div>
+      <div class="hud-row subtle">
+        <span id="seed"></span>
+        <span id="risk">Multiplier at risk</span>
+      </div>
+    </header>
+    <div id="hint" aria-live="polite"></div>
+    <div id="overlay" class="visible">
+      <h1 id="overlay-title">Echo Beam</h1>
+      <p id="overlay-detail">Arrow keys, WASD, drag, or touch. Space taps dash.</p>
+      <p id="run-sentence" class="sentence"></p>
+      <div class="actions">
+        <button id="again" type="button">Again</button>
+        <button id="daily" type="button">Daily</button>
+        <button id="new-cave" type="button">New cave</button>
+      </div>
+    </div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
