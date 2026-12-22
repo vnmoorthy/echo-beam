@@ -84,6 +84,10 @@ function moveBeam(state, beam, input, kind) {
     const nextAngle = currentAngle + turn;
     beam.vx = Math.cos(nextAngle);
     beam.vy = Math.sin(nextAngle);
+  } else {
+    const currentLength = Math.hypot(beam.vx, beam.vy) || 1;
+    beam.vx /= currentLength;
+    beam.vy /= currentLength;
   }
   if (input.dash && beam.dashCooldown <= 0 && beam.dashTimer <= 0 && beam.health > 28) {
     beam.dashTimer = 0.18;

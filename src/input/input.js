@@ -23,8 +23,14 @@ export function createInput(target, { onFirstInput, onSteer, getPointerAnchor, o
   function pointerVector() {
     if (pointers.size !== 1) return { x: 0, y: 0 };
     const pointer = [...pointers.values()][0];
-    const rect = target.getBoundingClientRect();
-    const anchor = getPointerAnchor?.() || { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    let fallbackAnchor;
+    if (typeof target.getBoundingClientRect === 'function') {
+      const rect = target.getBoundingClientRect();
+      fallbackAnchor = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    } else {
+      fallbackAnchor = { x: target.innerWidth / 2, y: target.innerHeight / 2 };
+    }
+    const anchor = getPointerAnchor?.() || fallbackAnchor;
     const x = pointer.x - anchor.x;
     const y = pointer.y - anchor.y;
     return Math.hypot(x, y) < 8 ? { x: 0, y: 0 } : { x, y };
@@ -57,8 +63,9 @@ export function createInput(target, { onFirstInput, onSteer, getPointerAnchor, o
   }
 
   function onPointerDown(event) {
+    if (event.target?.closest?.('button')) return;
     firstInput();
-    event.preventDefault();
+    if (event.target?.tagName === 'CANVAS') event.preventDefault();
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   }
 

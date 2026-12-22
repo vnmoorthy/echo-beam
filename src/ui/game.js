@@ -40,6 +40,7 @@ export function startGame() {
   let accumulator = 0;
   let caveCounter = 0;
   let view = null;
+  let frameErrorLogged = false;
 
   const input = createInput(window, {
     onFirstInput: () => audio.unlock(),
@@ -173,31 +174,39 @@ export function startGame() {
   }
 
   function frame(now) {
-    const delta = Math.min(0.1, (now - lastTime) / 1000);
-    lastTime = now;
-    if (!paused) {
-      const speed = menu ? 0.65 : state.slowMotion > 0 ? 0.35 : 1;
-      accumulator += delta * speed;
-      while (accumulator >= STEP) {
-        state.input = menu ? botInput(state) : input.get();
-        stepSimulation(state, 1);
-        accumulator -= STEP;
-        if (menu && state.phase !== 'playing') {
-          state = makeDemo(selectedSeed);
-          accumulator = 0;
-          break;
+    try {
+      const delta = Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+      if (!paused) {
+        const speed = menu ? 0.65 : state.slowMotion > 0 ? 0.35 : 1;
+        accumulator += delta * speed;
+        while (accumulator >= STEP) {
+          state.input = menu ? botInput(state) : input.get();
+          stepSimulation(state, 1);
+          accumulator -= STEP;
+          if (menu && state.phase !== 'playing') {
+            state = makeDemo(selectedSeed);
+            accumulator = 0;
+            break;
+          }
         }
       }
+      audio.update(state);
+      audio.handleEvents(state.events);
+      view = renderer.render(state, window.innerWidth, window.innerHeight, delta, {
+        showCollapse: !menu && !paused && state.phase === 'playing'
+      });
+      state.events.length = 0;
+      updateHud();
+      finishRun();
+    } catch (error) {
+      if (!frameErrorLogged) {
+        console.error(error);
+        frameErrorLogged = true;
+      }
+    } finally {
+      requestAnimationFrame(frame);
     }
-    audio.update(state);
-    audio.handleEvents(state.events);
-    view = renderer.render(state, window.innerWidth, window.innerHeight, delta, {
-      showCollapse: !menu && !paused && state.phase === 'playing'
-    });
-    state.events.length = 0;
-    updateHud();
-    finishRun();
-    requestAnimationFrame(frame);
   }
 
   resize();

@@ -9,7 +9,7 @@ export function createBeam(cave, color) {
   return {
     x: start.x,
     y: start.y,
-    vx: 235,
+    vx: 1,
     vy: 0,
     trail: [{ ...start }],
     health: START_TRAIL,

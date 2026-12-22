@@ -127,6 +127,29 @@ test('wall contact slides instead of sticking', () => {
   }
 });
 
+test('beam steps stay bounded with idle, delayed, and dashing bot input', () => {
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const idle = startRun(seed);
+    for (let frame = 0; frame < 300; frame += 1) {
+      stepWithBoundedBeams(idle, seed, 'idle');
+    }
+    assert.equal(idle.phase, 'playing', `idle player died on seed ${seed}`);
+    assert.ok(!idle.player.dead, `idle player is dead on seed ${seed}`);
+
+    const delayed = startRun(seed);
+    for (let frame = 0; frame < 300; frame += 1) {
+      delayed.input = frame < 30 ? { x: 0, y: 0, dash: false } : botInput(delayed);
+      stepWithBoundedBeams(delayed, seed, 'delayed');
+    }
+
+    const bot = startRun(seed);
+    for (let frame = 0; frame < 13200 && bot.phase === 'playing'; frame += 1) {
+      bot.input = { ...botInput(bot), dash: frame % 45 === 0 };
+      stepWithBoundedBeams(bot, seed, 'bot');
+    }
+  }
+});
+
 test('route lumens form curved non-collinear groups', () => {
   for (let seed = 1; seed <= 100; seed += 1) {
     for (let cavern = 0; cavern < 5; cavern += 1) {
@@ -198,6 +221,21 @@ test('a decent bot keeps trails valid and lands in the tuned difficulty band', (
   assert.ok(reviewFirstCavernWins >= 36, `review 2 cavern 1 win rate too low: ${reviewFirstCavernWins}/40`);
   assert.ok(reviewFullRate >= 0.2 && reviewFullRate <= 0.6, `review 2 full-run rate outside band: ${reviewFullRate}`);
 });
+
+function stepWithBoundedBeams(state, seed, mode) {
+  const caveIndex = state.caveIndex;
+  const previous = {
+    player: { x: state.player.x, y: state.player.y },
+    echo: { x: state.echo.x, y: state.echo.y }
+  };
+  stepSimulation(state, 1);
+  state.events.length = 0;
+  if (state.caveIndex !== caveIndex) return;
+  for (const kind of ['player', 'echo']) {
+    const distance = Math.hypot(state[kind].x - previous[kind].x, state[kind].y - previous[kind].y);
+    assert.ok(distance <= 24, `${mode} seed ${seed} frame ${state.frame} ${kind} moved ${distance.toFixed(2)}px`);
+  }
+}
 
 function countTurns(points) {
   let turns = 0;
