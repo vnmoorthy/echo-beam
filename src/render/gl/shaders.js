@@ -475,7 +475,9 @@ vec3 filmic(vec3 color) {
 }
 void main() {
   vec3 hdr = texture(uScene, vUv).rgb + texture(uBloom, vUv).rgb * uBloomStrength;
-  hdr += vec3(1.0, 0.58, 0.24) * uFlash * 0.34;
+  // A flash brightens the stone it falls on instead of covering the picture.
+  hdr *= 1.0 + vec3(2.4, 1.9, 1.3) * uFlash;
+  hdr += vec3(1.0, 0.58, 0.24) * uFlash * 0.012;
   vec2 centered = vUv * 2.0 - 1.0;
   hdr *= 1.0 - dot(centered, centered) * 0.16;
   vec3 color = pow(filmic(hdr * uExposure), vec3(1.0 / 2.2));

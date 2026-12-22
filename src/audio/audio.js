@@ -42,7 +42,8 @@ export class AudioEngine {
 
   update(state) {
     if (!this.context || this.context.state !== 'running') return;
-    const danger = Math.min(1, 1 - state.player.health / 220 + state.cave.devourers.filter((item) => item.active).length * 0.12);
+    const hunters = state.cave.devourers.filter((item) => item.active).length;
+    const danger = Math.max(0, Math.min(1, 1 - state.player.health / 220 + hunters * 0.12));
     const now = this.context.currentTime;
     this.droneGain.gain.setTargetAtTime(0.045 + danger * 0.075, now, 0.2);
     this.droneFilter.frequency.setTargetAtTime(260 + danger * 650, now, 0.25);
