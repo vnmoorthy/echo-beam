@@ -2,6 +2,8 @@ import { mulberry32 } from './random.js';
 
 export const TILE = 40;
 
+const CORRIDOR_RADII = [1.65, 1.5, 1.3, 1.15, 1.05];
+
 export function cavernSize(index) {
   const widths = [44, 40, 36, 32, 28];
   return { width: widths[index], height: 22 };
@@ -13,65 +15,67 @@ export function generateCavern(seed, index) {
   const grid = Array.from({ length: height }, () => Array(width).fill(1));
   const start = { x: 2, y: 8 + Math.floor(random() * 6) };
   const exit = { x: width - 3, y: 8 + Math.floor(random() * 6) };
-  const path = [];
-  let cursor = { ...start };
-  const protectedCells = new Set();
-  const protect = (cell) => {
-    for (let y = cell.y - 1; y <= cell.y + 1; y += 1) {
-      for (let x = cell.x - 1; x <= cell.x + 1; x += 1) {
-        if (x >= 1 && y >= 1 && x < width - 1 && y < height - 1) protectedCells.add(`${x},${y}`);
-      }
-    }
-  };
-  while (cursor.x < exit.x || cursor.y !== exit.y) {
-    path.push({ ...cursor });
-    protect(cursor);
-    const horizontal = cursor.x < exit.x && (cursor.y === exit.y || random() < 0.64);
-    if (horizontal) cursor.x += 1;
-    else cursor.y += cursor.y < exit.y ? 1 : -1;
+  const path = makeRoute(start, exit, random);
+  const route = smoothRoute(path.map(tileCenter), 2);
+  const radius = CORRIDOR_RADII[index];
+  const safeHallEnd = (start.x + 0.5) * TILE + 235 * 6;
+
+  for (let segment = 1; segment < route.length; segment += 1) {
+    carveSegment(grid, route[segment - 1], route[segment], (point) => {
+      return index === 0 && point.x < safeHallEnd ? 2.25 : radius;
+    });
   }
-  path.push({ ...exit });
-  protect(exit);
-  for (let y = 1; y < height - 1; y += 1) {
-    for (let x = 1; x < width - 1; x += 1) {
-      if (!protectedCells.has(`${x},${y}`) && random() < 0.28 + index * 0.035) grid[y][x] = 1;
-      else grid[y][x] = 0;
-    }
-  }
-  for (let y = start.y - 2; y <= start.y + 2; y += 1) {
-    for (let x = start.x - 1; x <= start.x + 3; x += 1) {
-      if (y > 0 && y < height - 1 && x > 0 && x < width - 1) grid[y][x] = 0;
+
+  const lumens = [];
+  const routeLength = measureRoute(route);
+  for (let group = 0; group < 3; group += 1) {
+    const size = 5 + Math.floor(random() * 5);
+    const center = routeLength * (0.2 + group * 0.24 + random() * 0.025);
+    const bend = (random() < 0.5 ? -1 : 1) * (11 + random() * 9);
+    for (let item = 0; item < size; item += 1) {
+      const offset = (item - (size - 1) / 2) * 25;
+      const sample = sampleRoute(route, center + offset);
+      const arc = Math.sin((item / Math.max(1, size - 1)) * Math.PI) * bend;
+      const point = offsetNormal(sample, arc);
+      carveDisk(grid, point.x / TILE, point.y / TILE, Math.max(0.8, radius * 0.72));
+      lumens.push(makeLumen(point, random, `route-${group}`));
     }
   }
+
+  for (let pocket = 0; pocket < 2; pocket += 1) {
+    const origin = sampleRoute(route, routeLength * (0.34 + pocket * 0.34));
+    const side = random() < 0.5 ? -1 : 1;
+    const normal = { x: -Math.sin(origin.angle) * side, y: Math.cos(origin.angle) * side };
+    const length = TILE * (2.5 + random() * 2.25);
+    const end = {
+      x: clamp(origin.x + normal.x * length, TILE * 2, (width - 3) * TILE),
+      y: clamp(origin.y + normal.y * length, TILE * 2, (height - 3) * TILE)
+    };
+    carveSegment(grid, origin, end, () => 0.9);
+    carveDisk(grid, end.x / TILE, end.y / TILE, 1.2);
+    const tangent = { x: Math.cos(origin.angle), y: Math.sin(origin.angle) };
+    for (let item = 0; item < 4; item += 1) {
+      const along = (item - 1.5) * 21;
+      const curve = Math.sin((item / 3) * Math.PI) * 10 * side;
+      const point = {
+        x: end.x + tangent.x * along - tangent.y * curve,
+        y: end.y + tangent.y * along + tangent.x * curve
+      };
+      carveDisk(grid, point.x / TILE, point.y / TILE, 0.72);
+      lumens.push(makeLumen(point, random, `pocket-${pocket}`));
+    }
+  }
+
   const reachable = flood(grid, start);
   const candidates = reachable.filter((cell) => {
-    const onPath = path.some((item) => item.x === cell.x && item.y === cell.y);
-    return !onPath && cell.x > start.x + 3 && cell.x < exit.x - 2;
+    return cell.x > start.x + 7 && cell.x < exit.x - 1 && Math.abs(cell.y - start.y) > 1;
   });
-  const randomCandidates = [...candidates];
-  for (let index = randomCandidates.length - 1; index > 0; index -= 1) {
-    const swap = Math.floor(random() * (index + 1));
-    [randomCandidates[index], randomCandidates[swap]] = [randomCandidates[swap], randomCandidates[index]];
-  }
-  const lumens = [];
-  for (let step = 2; step < path.length - 2; step += 2) {
-    const cell = path[step];
-    lumens.push({ x: (cell.x + 0.5) * TILE, y: (cell.y + 0.5) * TILE, rich: false, taken: false, phase: random() * Math.PI * 2 });
-  }
-  let extra = 0;
-  while (lumens.length < 18 && extra < randomCandidates.length) {
-    const cell = randomCandidates[extra];
-    lumens.push({ x: (cell.x + 0.5) * TILE, y: (cell.y + 0.5) * TILE, rich: false, taken: false, phase: random() * Math.PI * 2 });
-    extra += 1;
-  }
+  shuffle(candidates, random);
   const devourers = [];
   if (index >= 1) {
     const count = 2 + index;
-    const fallbackCell = { x: Math.floor(width / 2), y: Math.floor(height / 2) };
     for (let number = 0; number < count; number += 1) {
-      const cell = randomCandidates.length
-        ? randomCandidates[(extra + number * 7) % randomCandidates.length]
-        : fallbackCell;
+      const cell = candidates[number % candidates.length] || path[Math.floor(path.length * (number + 1) / (count + 1))];
       devourers.push({
         x: (cell.x + 0.5) * TILE,
         y: (cell.y + 0.5) * TILE,
@@ -81,6 +85,7 @@ export function generateCavern(seed, index) {
       });
     }
   }
+
   return {
     index,
     width,
@@ -90,11 +95,108 @@ export function generateCavern(seed, index) {
     grid,
     start,
     exit,
+    route,
     lumens,
     devourers,
     collapsedX: 0,
     photoFinish: false
   };
+}
+
+function makeRoute(start, exit, random) {
+  const path = [{ ...start }];
+  const cursor = { ...start };
+  while (cursor.x < exit.x || cursor.y !== exit.y) {
+    const horizontal = cursor.x < exit.x && (cursor.y === exit.y || random() < 0.64);
+    if (horizontal) cursor.x += 1;
+    else cursor.y += cursor.y < exit.y ? 1 : -1;
+    path.push({ ...cursor });
+  }
+  return path;
+}
+
+function smoothRoute(points, iterations) {
+  let smoothed = points;
+  for (let iteration = 0; iteration < iterations; iteration += 1) {
+    const next = [{ ...smoothed[0] }];
+    for (let index = 0; index < smoothed.length - 1; index += 1) {
+      const first = smoothed[index];
+      const second = smoothed[index + 1];
+      next.push(
+        { x: first.x * 0.75 + second.x * 0.25, y: first.y * 0.75 + second.y * 0.25 },
+        { x: first.x * 0.25 + second.x * 0.75, y: first.y * 0.25 + second.y * 0.75 }
+      );
+    }
+    next.push({ ...smoothed[smoothed.length - 1] });
+    smoothed = next;
+  }
+  return smoothed;
+}
+
+function carveSegment(grid, first, second, radiusAt) {
+  const distance = Math.hypot(second.x - first.x, second.y - first.y);
+  const steps = Math.max(1, Math.ceil(distance / (TILE * 0.3)));
+  for (let step = 0; step <= steps; step += 1) {
+    const amount = step / steps;
+    const point = { x: first.x + (second.x - first.x) * amount, y: first.y + (second.y - first.y) * amount };
+    carveDisk(grid, point.x / TILE, point.y / TILE, radiusAt(point));
+  }
+}
+
+function carveDisk(grid, centerX, centerY, radius) {
+  const minX = Math.max(1, Math.floor(centerX - radius));
+  const maxX = Math.min(grid[0].length - 2, Math.ceil(centerX + radius));
+  const minY = Math.max(1, Math.floor(centerY - radius));
+  const maxY = Math.min(grid.length - 2, Math.ceil(centerY + radius));
+  for (let y = minY; y <= maxY; y += 1) {
+    for (let x = minX; x <= maxX; x += 1) {
+      if (Math.hypot(x + 0.5 - centerX, y + 0.5 - centerY) <= radius + 0.35) grid[y][x] = 0;
+    }
+  }
+}
+
+function measureRoute(route) {
+  let length = 0;
+  for (let index = 1; index < route.length; index += 1) length += Math.hypot(route[index].x - route[index - 1].x, route[index].y - route[index - 1].y);
+  return length;
+}
+
+function sampleRoute(route, targetDistance) {
+  let remaining = clamp(targetDistance, 0, measureRoute(route));
+  for (let index = 1; index < route.length; index += 1) {
+    const first = route[index - 1];
+    const second = route[index];
+    const length = Math.hypot(second.x - first.x, second.y - first.y);
+    if (remaining <= length || index === route.length - 1) {
+      const amount = length ? clamp(remaining / length, 0, 1) : 0;
+      return {
+        x: first.x + (second.x - first.x) * amount,
+        y: first.y + (second.y - first.y) * amount,
+        angle: Math.atan2(second.y - first.y, second.x - first.x)
+      };
+    }
+    remaining -= length;
+  }
+  return { ...route[0], angle: 0 };
+}
+
+function offsetNormal(sample, amount) {
+  return { x: sample.x - Math.sin(sample.angle) * amount, y: sample.y + Math.cos(sample.angle) * amount };
+}
+
+function makeLumen(point, random, group) {
+  return { x: point.x, y: point.y, rich: false, taken: false, phase: random() * Math.PI * 2, group };
+}
+
+function shuffle(items, random) {
+  for (let index = items.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(random() * (index + 1));
+    [items[index], items[swap]] = [items[swap], items[index]];
+  }
+}
+
+function clamp(value, minimum, maximum) {
+  return Math.max(minimum, Math.min(maximum, value));
 }
 
 export function flood(grid, start) {
@@ -104,8 +206,8 @@ export function flood(grid, start) {
   const queue = [start];
   seen[start.y][start.x] = true;
   const cells = [];
-  while (queue.length) {
-    const cell = queue.shift();
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    const cell = queue[cursor];
     cells.push(cell);
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const x = cell.x + dx;
@@ -126,8 +228,8 @@ export function flowField(cave, target) {
   if (cave.grid[startTile.y]?.[startTile.x] !== 0) return field;
   field[startTile.y][startTile.x] = { x: 0, y: 0, distance: 0 };
   queue.push(startTile);
-  while (queue.length) {
-    const cell = queue.shift();
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    const cell = queue[cursor];
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const x = cell.x + dx;
       const y = cell.y + dy;

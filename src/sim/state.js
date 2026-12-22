@@ -1,6 +1,8 @@
 import { generateCavern, TILE, tileCenter, worldToTile } from './cave.js';
 
 export const STEP = 1 / 60;
+export const MAX_TRAIL = 360;
+export const START_TRAIL = 180;
 
 export function createBeam(cave, color) {
   const start = tileCenter(cave.start);
@@ -10,10 +12,16 @@ export function createBeam(cave, color) {
     vx: 235,
     vy: 0,
     trail: [{ ...start }],
-    health: 100,
+    health: START_TRAIL,
     invulnerable: 0,
     dashTimer: 0,
     dashCooldown: 0,
+    wallBurnCooldown: 0,
+    wallContact: 0,
+    stationaryContact: 0,
+    longestStationaryContact: 0,
+    slideX: 0,
+    slideY: 0,
     color,
     dead: false,
     finished: false,
@@ -59,14 +67,16 @@ export function createRun(seed, previous = {}) {
     playerCaveFinish: false,
     echoCaveFinish: false,
     echoFinishFrame: null,
-    aheadFrames: 0
+    aheadFrames: 0,
+    mergeReady: false,
+    merged: false
   };
 }
 
 export function nextCavern(state) {
   state.caveIndex += 1;
   state.cave = generateCavern(state.seed, state.caveIndex);
-  const retainedHealth = Math.max(70, state.player.health * 0.75);
+  const retainedHealth = Math.max(110, state.player.health * 0.75);
   state.player = createBeam(state.cave, 'player');
   state.player.health = retainedHealth;
   const echoMode = state.echo.mode;
@@ -83,6 +93,8 @@ export function nextCavern(state) {
   state.caveTime = 0;
   state.playerCaveFinish = false;
   state.echoCaveFinish = false;
+  state.echoFinishFrame = null;
+  state.mergeReady = false;
   state.cave.photoFinish = false;
   state.cave.collapsedX = 0;
 }

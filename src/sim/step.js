@@ -1,6 +1,9 @@
-import { isWall, tileCenter } from './cave.js';
+import { isWall, TILE, tileCenter } from './cave.js';
 import { botInput } from './ai.js';
-import { createRun, nearPhotoFinish, nextCavern, STEP } from './state.js';
+import { createRun, MAX_TRAIL, nearPhotoFinish, nextCavern, STEP } from './state.js';
+
+const BEAM_RADIUS = 7;
+const WALL_BURN_PER_SECOND = 14;
 
 export function startRun(seed, previous = {}) {
   return createRun(seed, previous);
@@ -66,6 +69,8 @@ function echoDirection(state) {
 }
 
 function moveBeam(state, beam, input, kind) {
+  const startX = beam.x;
+  const startY = beam.y;
   const desiredX = Number.isFinite(input.x) ? input.x : 0;
   const desiredY = Number.isFinite(input.y) ? input.y : 0;
   const desiredLength = Math.hypot(desiredX, desiredY);
@@ -89,40 +94,108 @@ function moveBeam(state, beam, input, kind) {
   beam.dashTimer = Math.max(0, beam.dashTimer - STEP);
   beam.dashCooldown = Math.max(0, beam.dashCooldown - STEP);
   beam.invulnerable = Math.max(0, beam.invulnerable - STEP);
+  beam.wallBurnCooldown = Math.max(0, beam.wallBurnCooldown - STEP);
   const speed = 235 * (beam.dashTimer > 0 ? 1.85 : 1) * (state.cave.photoFinish ? 1.24 : 1);
-  beam.x += beam.vx * speed * STEP;
-  beam.y += beam.vy * speed * STEP;
-  if (isWall(beam, state.cave)) {
-    const safe = beam.trail[beam.trail.length - 1] || beam;
-    beam.x = safe.x;
-    beam.y = safe.y;
-    const angle = Math.atan2(beam.vy, beam.vx) + (beam.vx >= 0 ? Math.PI / 2 : -Math.PI / 2);
-    beam.vx = Math.cos(angle);
-    beam.vy = Math.sin(angle);
-    if (beam.invulnerable <= 0) {
-      beam.health -= 32;
-      beam.invulnerable = 0.22;
-      state.events.push({ type: kind === 'player' ? 'wallBurn' : 'echoWallBurn', x: beam.x, y: beam.y });
-      if (kind === 'echo' && state.echo.mode === 'replay') {
-        state.echo.mode = 'ai';
-        state.echo.disturbed = true;
-        state.events.push({ type: 'echoDisturbed', x: beam.x, y: beam.y });
-      }
+  const distance = speed * STEP;
+  const nextX = beam.x + beam.vx * distance;
+  const nextY = beam.y + beam.vy * distance;
+  let hitX = false;
+  let hitY = false;
+  if (!touchesWall(nextX, beam.y, state.cave)) beam.x = nextX;
+  else hitX = true;
+  if (!touchesWall(beam.x, nextY, state.cave)) beam.y = nextY;
+  else hitY = true;
+  if (hitX || hitY) {
+    const slide = chooseSlide(state.cave, beam, input, hitX, hitY);
+    beam.vx = slide.x;
+    beam.vy = slide.y;
+    beam.slideX = slide.x;
+    beam.slideY = slide.y;
+    const slideDistance = distance * 0.8;
+    if (!touchesWall(beam.x + slide.x * slideDistance, beam.y + slide.y * slideDistance, state.cave)) {
+      beam.x += slide.x * slideDistance;
+      beam.y += slide.y * slideDistance;
     }
+    beam.wallContact += STEP;
+    beam.stationaryContact = Math.hypot(beam.x - startX, beam.y - startY) < 0.001 ? beam.stationaryContact + STEP : 0;
+    beam.longestStationaryContact = Math.max(beam.longestStationaryContact, beam.stationaryContact);
+    beam.health = Math.max(0, beam.health - WALL_BURN_PER_SECOND * STEP);
+    if (beam.wallBurnCooldown <= 0) {
+      beam.wallBurnCooldown = 0.14;
+      state.events.push({ type: kind === 'player' ? 'wallBurn' : 'echoWallBurn', x: beam.x, y: beam.y });
+    }
+    if (kind === 'echo' && state.echo.mode === 'replay') {
+      state.echo.mode = 'ai';
+      state.echo.disturbed = true;
+      state.events.push({ type: 'echoDisturbed', x: beam.x, y: beam.y });
+    }
+  } else {
+    beam.wallContact = 0;
+    beam.stationaryContact = 0;
+    beam.slideX = 0;
+    beam.slideY = 0;
   }
 }
 
 function updateTrail(beam) {
   const head = beam.trail[beam.trail.length - 1];
-  if (!head || Math.hypot(beam.x - head.x, beam.y - head.y) >= 10) beam.trail.push({ x: beam.x, y: beam.y });
+  if (!head || Math.hypot(beam.x - head.x, beam.y - head.y) >= 6) beam.trail.push({ x: beam.x, y: beam.y });
   let length = 0;
   for (let index = 1; index < beam.trail.length; index += 1) {
     length += Math.hypot(beam.trail[index].x - beam.trail[index - 1].x, beam.trail[index].y - beam.trail[index - 1].y);
   }
-  while (beam.trail.length > 2 && length > Math.max(0, beam.health)) {
-    const removed = beam.trail.shift();
-    length -= Math.hypot(beam.trail[0].x - removed.x, beam.trail[0].y - removed.y);
+  const targetLength = Math.max(0, Math.min(MAX_TRAIL, beam.health));
+  while (beam.trail.length > 1 && length > targetLength + 0.001) {
+    const first = beam.trail[0];
+    const second = beam.trail[1];
+    const segment = Math.hypot(second.x - first.x, second.y - first.y);
+    if (length - segment >= targetLength || segment < 0.001) {
+      beam.trail.shift();
+      length -= segment;
+    } else {
+      const keep = (length - targetLength) / segment;
+      first.x += (second.x - first.x) * keep;
+      first.y += (second.y - first.y) * keep;
+      length = targetLength;
+    }
   }
+}
+
+function touchesWall(x, y, cave) {
+  const minX = Math.floor((x - BEAM_RADIUS) / TILE);
+  const maxX = Math.floor((x + BEAM_RADIUS) / TILE);
+  const minY = Math.floor((y - BEAM_RADIUS) / TILE);
+  const maxY = Math.floor((y + BEAM_RADIUS) / TILE);
+  for (let cellY = minY; cellY <= maxY; cellY += 1) {
+    for (let cellX = minX; cellX <= maxX; cellX += 1) {
+      if (cellX >= 0 && cellY >= 0 && cellX < cave.width && cellY < cave.height && cave.grid[cellY][cellX] !== 1) continue;
+      const nearestX = Math.max(cellX * TILE, Math.min(x, (cellX + 1) * TILE));
+      const nearestY = Math.max(cellY * TILE, Math.min(y, (cellY + 1) * TILE));
+      if (Math.hypot(x - nearestX, y - nearestY) < BEAM_RADIUS) return true;
+    }
+  }
+  return false;
+}
+
+function chooseSlide(cave, beam, input, hitX, hitY) {
+  const candidates = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
+  const inputLength = Math.hypot(input.x, input.y) || 1;
+  let best = candidates[0];
+  let bestScore = -Infinity;
+  for (const candidate of candidates) {
+    const open = !touchesWall(beam.x + candidate.x * 4, beam.y + candidate.y * 4, cave);
+    const clearAhead = !touchesWall(beam.x + candidate.x * 18, beam.y + candidate.y * 18, cave);
+    const tangent = hitX && !hitY ? candidate.x === 0 : hitY && !hitX ? candidate.y === 0 : true;
+    const continued = candidate.x === beam.slideX && candidate.y === beam.slideY;
+    const score = (open ? 100 : 0) + (clearAhead ? 3 : 0) + (tangent ? 10 : 0) + (continued ? 8 : 0)
+      + (candidate.x * input.x + candidate.y * input.y) / inputLength * 3
+      + candidate.x * beam.vx * 0.4 + candidate.y * beam.vy * 0.4;
+    if (score > bestScore) {
+      best = candidate;
+      bestScore = score;
+    }
+  }
+  return best;
 }
 
 function collectLumens(state, beam, isPlayer) {
@@ -130,7 +203,7 @@ function collectLumens(state, beam, isPlayer) {
   for (const lumen of state.cave.lumens) {
     if (lumen.taken || Math.hypot(beam.x - lumen.x, beam.y - lumen.y) > 22) continue;
     lumen.taken = true;
-    beam.health = Math.min(520, beam.health + (lumen.rich ? 32 : 16));
+    beam.health = Math.min(MAX_TRAIL, beam.health + (lumen.rich ? 32 : 18));
     if (isPlayer) {
       state.chain += 1;
       state.chainTimer = 2.2;
@@ -195,8 +268,13 @@ function updateDevourers(state) {
 
 function handleMerge(state) {
   if (state.echo.dead || state.echo.finished || state.player.dead) return;
-  if (Math.hypot(state.player.x - state.echo.x, state.player.y - state.echo.y) > 24) return;
-  state.player.health = Math.min(520, state.player.health + Math.max(0, state.echo.health));
+  const distance = Math.hypot(state.player.x - state.echo.x, state.player.y - state.echo.y);
+  if (!state.mergeReady) {
+    if (distance > 42) state.mergeReady = true;
+    return;
+  }
+  if (distance > 24) return;
+  state.player.health = Math.min(MAX_TRAIL, state.player.health + Math.max(0, state.echo.health));
   state.echo.health = 0;
   state.echo.dead = true;
   state.multiplier = 1;
@@ -204,6 +282,7 @@ function handleMerge(state) {
   state.slowMotion = 0.5;
   state.flash = 1;
   state.screenShake = 1;
+  state.merged = true;
   state.events.push({ type: 'merge', x: state.player.x, y: state.player.y });
 }
 
@@ -213,15 +292,14 @@ function updatePhotoFinish(state) {
     state.events.push({ type: 'photoFinish', x: state.player.x, y: state.player.y });
   }
   if (state.cave.photoFinish) {
-    state.cave.collapsedX += 105 * STEP;
+    state.cave.collapsedX += 60 * STEP;
     if (state.echo.mode !== 'replay' && state.cave.collapsedX > state.echo.x - 12) {
       state.echo.health = 0;
       state.echo.dead = true;
       state.events.push({ type: 'echoOut', x: state.echo.x, y: state.echo.y });
     }
     if (state.cave.collapsedX > state.player.x - 12) {
-      state.player.health = 0;
-      state.events.push({ type: 'out', x: state.player.x, y: state.player.y });
+      if (state.player.wallContact <= 0) state.player.health = Math.max(0, state.player.health - WALL_BURN_PER_SECOND * STEP);
     }
   }
 }

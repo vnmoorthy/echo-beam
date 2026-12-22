@@ -61,6 +61,79 @@ test('a replayed Echo follows the recorded path exactly while undisturbed', () =
   }
 });
 
+test('holding any single direction survives twelve seconds on 50 seeds', () => {
+  const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  for (const [x, y] of directions) {
+    for (let seed = 1; seed <= 50; seed += 1) {
+      const state = startRun(seed);
+      state.input = { x, y, dash: false };
+      stepSimulation(state, 720);
+      assert.equal(state.phase, 'playing', `direction ${x},${y} died on seed ${seed} at frame ${state.frame}`);
+      assert.ok(state.player.longestStationaryContact < 0.5, `direction ${x},${y} stuck on seed ${seed}`);
+      assert.ok(state.player.health > 0);
+    }
+  }
+});
+
+test('wall contact slides instead of sticking', () => {
+  for (let seed = 1; seed <= 50; seed += 1) {
+    const state = startRun(seed);
+    let cell;
+    for (let y = 2; y < state.cave.height - 2 && !cell; y += 1) {
+      for (let x = 2; x < state.cave.width - 2; x += 1) {
+        if (state.cave.grid[y][x] === 0 && state.cave.grid[y][x + 1] === 1
+          && (state.cave.grid[y - 1][x] === 0 || state.cave.grid[y + 1][x] === 0)) {
+          cell = { x, y };
+          break;
+        }
+      }
+    }
+    assert.ok(cell, `seed ${seed} has a sliding wall`);
+    state.player.x = (cell.x + 1) * TILE - 8;
+    state.player.y = (cell.y + 0.5) * TILE;
+    state.player.vx = 1;
+    state.player.vy = 0;
+    state.player.trail = [{ x: state.player.x, y: state.player.y }];
+    state.echo.dead = true;
+    state.input = { x: 1, y: 0, dash: false };
+    const start = { x: state.player.x, y: state.player.y };
+    let longestContact = 0;
+    for (let frame = 0; frame < 30; frame += 1) {
+      stepSimulation(state, 1);
+      longestContact = Math.max(longestContact, state.player.wallContact);
+      state.events.length = 0;
+    }
+    const moved = Math.hypot(state.player.x - start.x, state.player.y - start.y);
+    assert.ok(moved > 15, `seed ${seed} stuck for 0.5 seconds (${moved.toFixed(2)}px)`);
+    assert.ok(longestContact > 0, `seed ${seed} never touched the test wall`);
+  }
+});
+
+test('route lumens form curved non-collinear groups', () => {
+  for (let seed = 1; seed <= 100; seed += 1) {
+    for (let cavern = 0; cavern < 5; cavern += 1) {
+      const cave = generateCavern(seed, cavern);
+      const groups = new Map();
+      for (const lumen of cave.lumens) {
+        if (!lumen.group.startsWith('route-')) continue;
+        if (!groups.has(lumen.group)) groups.set(lumen.group, []);
+        groups.get(lumen.group).push(lumen);
+      }
+      assert.equal(groups.size, 3);
+      for (const [name, points] of groups) {
+        assert.ok(points.length >= 5 && points.length <= 9);
+        const first = points[0];
+        const last = points[points.length - 1];
+        const length = Math.hypot(last.x - first.x, last.y - first.y);
+        const curved = points.some((point) => {
+          return Math.abs((last.x - first.x) * (first.y - point.y) - (first.x - point.x) * (last.y - first.y)) / length > 4;
+        });
+        assert.ok(curved, `seed ${seed} cavern ${cavern} ${name} is collinear`);
+      }
+    }
+  }
+});
+
 test('a decent bot keeps trails valid and lands in the tuned difficulty band', () => {
   const runs = 200;
   let firstCavernWins = 0;

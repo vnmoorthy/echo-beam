@@ -24,12 +24,15 @@
     <div id="hint" aria-live="polite"></div>
     <div id="overlay" class="visible">
       <h1 id="overlay-title">Echo Beam</h1>
-      <p id="overlay-detail">Arrow keys, WASD, drag, or touch. Space taps dash.</p>
+      <p id="overlay-detail">Your last run comes back. Race it, or merge with it.</p>
+      <div id="result-score" class="result-score" hidden><span>0</span><small>Score</small></div>
       <p id="run-sentence" class="sentence"></p>
       <div class="actions">
-        <button id="again" type="button">Again</button>
-        <button id="daily" type="button">Daily</button>
-        <button id="new-cave" type="button">New cave</button>
+        <button id="again" class="primary" type="button">Play</button>
+        <div class="secondary-actions">
+          <button id="daily" class="link" type="button">Daily</button>
+          <button id="new-cave" class="link" type="button">New cave</button>
+        </div>
       </div>
     </div>
     <script type="module" src="./src/main.js"></script>

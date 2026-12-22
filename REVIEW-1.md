@@ -1,0 +1,13 @@
+# Review 1: the tests pass, the game is not good yet
+Seen in a real browser at 1280x720 and 375x700 (screenshots attached).
+1. The cave cannot be read. Walls appear as separate glowing dots on black. A player hits walls they never saw and dies after 5 seconds with score 0.
+   Draw the cave as solid rock: build smooth closed outlines from the grid (marching squares, then smoothing), fill rock with a very dark blue-grey, and stroke the outline. Cache each cavern in an offscreen canvas. Light it with cached radial light sprites on an offscreen light layer that is multiplied over the cave: the player gives a wide warm light (radius about 420 px), Echo a red one, lumens and the exit small cyan ones. Where light has passed, keep a dim memory so the explored cave stays readable at about 25% brightness. The nearest wall edges must glow clearly before the player reaches them.
+2. Lumens stand in one straight horizontal line. Place them in curved groups of 5 to 9 along the smoothed route, plus risky groups in side pockets close to walls.
+3. The start is unfair. The first 6 seconds must be a wide, safe hall. A wall touch should slide the beam along the wall and burn trail, never stick to it or kill it at once. A player who only holds one direction should survive at least 12 seconds. A careful beginner should finish cavern 1.
+4. The trail is the hero and is almost invisible. Draw it as a long tapering ribbon with a bright core, a warm outer glow and small sparks. It must be long enough to be beautiful (30 to 60 points) and visibly shrink when it burns.
+5. The menu shows "Again" before the first run. The first screen should show: the title, one line ("Your last run comes back. Race it, or merge with it."), one big Play button, Daily and New cave as small links. Hide the HUD and the word "Steer" on menus. Behind the menu, run a calm bot demo.
+6. After a run, show the score large, the best, time against Echo in words that match who was ahead, and Again as the main button. "5.6s ahead" after dying first is wrong.
+7. The exit needs a clear look: a bright portal, and a soft arrow at the screen edge that points to it.
+8. The camera should lead slightly in the direction of travel, and zoom so that at 375 px wide the player still sees 300 px of cave ahead.
+9. Echo must be unmistakable: red orange ribbon, its own light, and a small label "YOU, LAST RUN" for the first 3 seconds of a run in which it is a replay.
+Keep the simulation deterministic and all tests green. Add tests: holding any single direction from the start survives 12 s on 50 seeds; a wall touch never sticks for more than 0.5 s; lumens are not collinear. Adjust the bot band only through the game's tuning, not by weakening the test.

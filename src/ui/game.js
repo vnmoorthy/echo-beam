@@ -1,10 +1,11 @@
 import { AudioEngine } from '../audio/audio.js';
 import { createInput } from '../input/input.js';
 import { createRenderer } from '../render/renderer.js';
-import { TILE } from '../sim/cave.js';
+import { botInput } from '../sim/ai.js';
 import { dailySeed } from '../sim/random.js';
-import { STEP } from '../sim/state.js';
+import { MAX_TRAIL, STEP } from '../sim/state.js';
 import { startRun, stepSimulation } from '../sim/step.js';
+import { raceSummary, runSentence } from './result.js';
 
 export function startGame() {
   const canvas = document.querySelector('#game');
@@ -16,10 +17,13 @@ export function startGame() {
     seed: document.querySelector('#seed'),
     hint: document.querySelector('#hint'),
     risk: document.querySelector('#risk'),
+    hud: document.querySelector('.hud'),
     overlay: document.querySelector('#overlay'),
     title: document.querySelector('#overlay-title'),
     detail: document.querySelector('#overlay-detail'),
     sentence: document.querySelector('#run-sentence'),
+    resultScore: document.querySelector('#result-score'),
+    resultValue: document.querySelector('#result-score span'),
     again: document.querySelector('#again'),
     daily: document.querySelector('#daily'),
     newCave: document.querySelector('#new-cave')
@@ -27,47 +31,74 @@ export function startGame() {
   const renderer = createRenderer(canvas);
   const audio = new AudioEngine();
   const daily = dailySeed(new Date().toISOString().slice(0, 10));
-  let state = startRun(daily.value);
+  let selectedSeed = daily.value;
+  let state = makeDemo(selectedSeed);
+  let menu = true;
   let paused = false;
   let resultRecorded = false;
   let lastTime = performance.now();
   let accumulator = 0;
   let caveCounter = 0;
+  let view = null;
 
   const input = createInput(window, {
-    onFirstInput: () => {
-      audio.unlock();
-      if (elements.title.textContent === 'Echo Beam') showOverlay('', '');
+    onFirstInput: () => audio.unlock(),
+    onSteer: () => {
+      if (menu) play(selectedSeed);
     },
+    getPointerAnchor: () => view ? { x: view.playerScreenX, y: view.playerScreenY } : null,
     onCommand: command
   });
 
-  elements.again.addEventListener('click', () => command('restart'));
-  elements.daily.addEventListener('click', () => {
-    state = startRun(daily.value);
-    resetPresentation();
+  elements.again.addEventListener('click', () => {
+    if (paused) command('pause');
+    else if (menu) play(selectedSeed);
+    else command('restart');
   });
+  elements.daily.addEventListener('click', () => selectCave(daily.value));
   elements.newCave.addEventListener('click', () => {
     caveCounter += 1;
-    const seed = (Date.now() ^ (caveCounter * 0x9e3779b9)) >>> 0;
-    state = startRun(seed);
-    resetPresentation();
+    selectCave((Date.now() ^ (caveCounter * 0x9e3779b9)) >>> 0);
   });
+
+  function makeDemo(seed) {
+    const demo = startRun(seed);
+    demo.echo.x += 30;
+    demo.echo.y += 20;
+    demo.echo.trail = [{ x: demo.echo.x, y: demo.echo.y }];
+    return demo;
+  }
+
+  function play(seed, previous = {}) {
+    selectedSeed = seed;
+    state = startRun(seed, previous);
+    menu = false;
+    resetPresentation();
+  }
+
+  function selectCave(seed) {
+    selectedSeed = seed;
+    if (menu) {
+      state = makeDemo(seed);
+      accumulator = 0;
+      showMenu();
+    } else play(seed);
+  }
 
   function command(name) {
     if (name === 'mute') {
       audio.setMuted(!audio.muted);
       return;
     }
-    if (name === 'pause' && state.phase === 'playing') {
+    if (name === 'pause' && !menu && state.phase === 'playing') {
       paused = !paused;
-      showOverlay(paused ? 'Paused' : '', '');
+      if (paused) showPause();
+      else hideOverlay();
       return;
     }
     if (name === 'restart') {
-      const recording = state.recording;
-      state = startRun(state.seed, { recording });
-      resetPresentation();
+      if (menu) play(selectedSeed);
+      else play(state.seed, { recording: state.recording });
     }
   }
 
@@ -75,14 +106,35 @@ export function startGame() {
     paused = false;
     resultRecorded = false;
     accumulator = 0;
-    showOverlay('', '');
+    hideOverlay();
   }
 
-  function showOverlay(title, detail, sentence = '') {
-    elements.overlay.classList.toggle('visible', Boolean(title));
-    elements.title.textContent = title;
-    elements.detail.textContent = detail;
-    elements.sentence.textContent = sentence;
+  function setOverlayVisible(visible) {
+    elements.overlay.classList.toggle('visible', visible);
+    document.body.classList.toggle('menu-open', visible);
+    if (!visible) elements.hint.textContent = '';
+  }
+
+  function showMenu() {
+    elements.title.textContent = 'Echo Beam';
+    elements.detail.textContent = 'Your last run comes back. Race it, or merge with it.';
+    elements.sentence.textContent = '';
+    elements.resultScore.hidden = true;
+    elements.again.textContent = 'Play';
+    setOverlayVisible(true);
+  }
+
+  function showPause() {
+    elements.title.textContent = 'Paused';
+    elements.detail.textContent = 'P or Escape to continue';
+    elements.sentence.textContent = '';
+    elements.resultScore.hidden = true;
+    elements.again.textContent = 'Resume';
+    setOverlayVisible(true);
+  }
+
+  function hideOverlay() {
+    setOverlayVisible(false);
   }
 
   function resize() {
@@ -93,51 +145,53 @@ export function startGame() {
     elements.score.textContent = state.score.toLocaleString();
     elements.multiplier.textContent = `x${state.multiplier.toFixed(1)}`;
     elements.cavern.textContent = `${state.caveIndex + 1}/5`;
-    elements.trail.style.width = `${Math.max(0, Math.min(100, state.player.health / 3))}%`;
-    elements.seed.textContent = state.echo.mode === 'replay' ? `Seed ${state.seed} · Echo` : `Seed ${state.seed} · First Light`;
+    elements.trail.style.width = `${Math.max(0, Math.min(100, state.player.health / MAX_TRAIL * 100))}%`;
+    elements.seed.textContent = state.lastRecording ? `Seed ${state.seed} · Echo` : `Seed ${state.seed} · First Light`;
     const echoDistance = Math.hypot(state.player.x - state.echo.x, state.player.y - state.echo.y);
-    const risky = !state.echo.dead && echoDistance < 170;
+    const risky = !menu && !paused && state.phase === 'playing' && !state.echo.dead && echoDistance < 170;
     elements.risk.classList.toggle('visible', risky);
-    if (state.time < 10) {
+    if (menu || paused || state.phase !== 'playing') {
+      elements.hint.textContent = '';
+    } else if (state.time < 10) {
       elements.hint.textContent = state.time < 3.4 ? 'Steer' : state.time < 6.8 ? 'Collect light' : 'Beat Echo';
     } else elements.hint.textContent = '';
   }
 
   function finishRun() {
-    if (resultRecorded || state.phase === 'playing') return;
+    if (menu || resultRecorded || state.phase === 'playing') return;
     resultRecorded = true;
     const best = Number(localStorage.getItem('echo-beam-best') || 0);
     if (state.score > best) localStorage.setItem('echo-beam-best', String(state.score));
     const displayedBest = Math.max(best, state.score);
-    let seconds;
-    if (state.echoFinishFrame !== null) seconds = Math.abs(state.frame - state.echoFinishFrame) / 60;
-    else if (state.aheadFrames > 0) seconds = state.aheadFrames / 60;
-    else seconds = Math.hypot(state.echo.x - (state.cave.exit.x + 0.5) * TILE, state.echo.y - (state.cave.exit.y + 0.5) * TILE) / 235;
-    const playerLed = state.echoFinishFrame === null || state.frame < state.echoFinishFrame;
-    const ahead = `${seconds.toFixed(1)}s ${playerLed ? 'ahead' : 'behind'}`;
-    const sentence = state.phase === 'won' ? 'Five caverns remember you.' : state.echoCaveFinish ? 'Echo reached the light first.' : 'The cavern kept your light.';
-    showOverlay(
-      state.phase === 'won' ? 'Won' : 'Light Out',
-      `Score ${state.score.toLocaleString()} · Best ${displayedBest.toLocaleString()} · ${ahead}`,
-      sentence
-    );
+    elements.title.textContent = state.phase === 'won' ? 'Five Caverns Lit' : 'Light Out';
+    elements.resultValue.textContent = state.score.toLocaleString();
+    elements.resultScore.hidden = false;
+    elements.detail.textContent = `Best ${displayedBest.toLocaleString()} · ${raceSummary(state)}`;
+    elements.sentence.textContent = runSentence(state);
+    elements.again.textContent = 'Again';
+    setOverlayVisible(true);
   }
 
   function frame(now) {
     const delta = Math.min(0.1, (now - lastTime) / 1000);
     lastTime = now;
-    if (!paused && state.phase === 'playing') {
-      const speed = state.slowMotion > 0 ? 0.35 : 1;
+    if (!paused) {
+      const speed = menu ? 0.65 : state.slowMotion > 0 ? 0.35 : 1;
       accumulator += delta * speed;
       while (accumulator >= STEP) {
-        state.input = input.get();
+        state.input = menu ? botInput(state) : input.get();
         stepSimulation(state, 1);
         accumulator -= STEP;
+        if (menu && state.phase !== 'playing') {
+          state = makeDemo(selectedSeed);
+          accumulator = 0;
+          break;
+        }
       }
     }
     audio.update(state);
     audio.handleEvents(state.events);
-    renderer.render(state, window.innerWidth, window.innerHeight, delta);
+    view = renderer.render(state, window.innerWidth, window.innerHeight, delta);
     state.events.length = 0;
     updateHud();
     finishRun();
@@ -146,7 +200,7 @@ export function startGame() {
 
   resize();
   window.addEventListener('resize', resize);
-  showOverlay('Echo Beam', 'Arrow keys, WASD, drag, or touch. Space taps dash.');
+  showMenu();
   requestAnimationFrame(frame);
 
   window.echoBeam = {
@@ -154,9 +208,8 @@ export function startGame() {
       return state;
     },
     start(seed) {
-      const recording = seed === state.seed ? state.recording : null;
-      state = startRun(seed >>> 0, { recording });
-      resetPresentation();
+      const recording = !menu && seed === state.seed ? state.recording : null;
+      play(seed >>> 0, { recording });
       return state;
     },
     step(count) {

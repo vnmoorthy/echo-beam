@@ -1,4 +1,4 @@
-export function createInput(target, { onFirstInput, onCommand }) {
+export function createInput(target, { onFirstInput, onSteer, getPointerAnchor, onCommand }) {
   const keys = new Set();
   const pointers = new Map();
   let spaceDash = false;
@@ -24,8 +24,9 @@ export function createInput(target, { onFirstInput, onCommand }) {
     if (pointers.size !== 1) return { x: 0, y: 0 };
     const pointer = [...pointers.values()][0];
     const rect = target.getBoundingClientRect();
-    const x = pointer.x - rect.left - rect.width / 2;
-    const y = pointer.y - rect.top - rect.height / 2;
+    const anchor = getPointerAnchor?.() || { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    const x = pointer.x - anchor.x;
+    const y = pointer.y - anchor.y;
     return Math.hypot(x, y) < 8 ? { x: 0, y: 0 } : { x, y };
   }
 
@@ -45,6 +46,7 @@ export function createInput(target, { onFirstInput, onCommand }) {
       return;
     }
     firstInput();
+    if (event.code.startsWith('Arrow') || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].includes(event.code)) onSteer?.();
     keys.add(event.code);
     if (event.code === 'Space') spaceDash = true;
   }
