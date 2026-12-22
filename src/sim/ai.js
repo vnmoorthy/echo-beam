@@ -23,7 +23,12 @@ export function botInput(state, beam = state.player) {
   const node = field[cell.y]?.[cell.x];
   let direction;
   if (node && node.distance > 0) {
-    const nextCell = { x: cell.x + node.x, y: cell.y + node.y };
+    let nextCell = { ...cell };
+    let nextNode = node;
+    for (let lookahead = 0; lookahead < 3 && nextNode && nextNode.distance > 0; lookahead += 1) {
+      nextCell = { x: nextCell.x + nextNode.x, y: nextCell.y + nextNode.y };
+      nextNode = field[nextCell.y]?.[nextCell.x];
+    }
     const next = tileCenter(nextCell);
     direction = { x: next.x - beam.x, y: next.y - beam.y };
   } else {

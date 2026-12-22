@@ -95,7 +95,7 @@ function moveBeam(state, beam, input, kind) {
   beam.dashCooldown = Math.max(0, beam.dashCooldown - STEP);
   beam.invulnerable = Math.max(0, beam.invulnerable - STEP);
   beam.wallBurnCooldown = Math.max(0, beam.wallBurnCooldown - STEP);
-  const speed = 235 * (beam.dashTimer > 0 ? 1.85 : 1) * (state.cave.photoFinish ? 1.24 : 1);
+  const speed = 235 * (beam.dashTimer > 0 ? 1.85 : 1) * (state.cave.photoFinish ? 1.6 : 1);
   const distance = speed * STEP;
   const nextX = beam.x + beam.vx * distance;
   const nextY = beam.y + beam.vy * distance;

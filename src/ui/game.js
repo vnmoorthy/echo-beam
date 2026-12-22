@@ -191,7 +191,9 @@ export function startGame() {
     }
     audio.update(state);
     audio.handleEvents(state.events);
-    view = renderer.render(state, window.innerWidth, window.innerHeight, delta);
+    view = renderer.render(state, window.innerWidth, window.innerHeight, delta, {
+      showCollapse: !menu && !paused && state.phase === 'playing'
+    });
     state.events.length = 0;
     updateHud();
     finishRun();

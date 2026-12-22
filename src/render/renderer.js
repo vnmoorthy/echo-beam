@@ -19,6 +19,7 @@ export function createRenderer(canvas) {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let caveSource = null;
   let rock = null;
+  let openPath = null;
   let lightLayer = null;
   let lightContext = null;
   let memoryLayer = null;
@@ -37,7 +38,9 @@ export function createRenderer(canvas) {
   function ensureCavern(cave) {
     if (caveSource === cave) return;
     caveSource = cave;
-    rock = cacheCavern(cave).canvas;
+    const cached = cacheCavern(cave);
+    rock = cached.canvas;
+    openPath = makeOpenPath(cave, cached.contours);
     lightLayer = makeLayer(cave.pixelWidth, cave.pixelHeight);
     lightContext = lightLayer.getContext('2d');
     memoryLayer = makeLayer(cave.pixelWidth, cave.pixelHeight);
@@ -48,7 +51,7 @@ export function createRenderer(canvas) {
     particles.length = 0;
   }
 
-  function render(state, width, height, dt) {
+  function render(state, width, height, dt, options = {}) {
     ensureCavern(state.cave);
     consumeEvents(state, particles);
     updateParticles(particles, dt);
@@ -72,13 +75,13 @@ export function createRenderer(canvas) {
     context.globalCompositeOperation = 'multiply';
     context.drawImage(lightLayer, 0, 0);
     context.globalCompositeOperation = 'lighter';
-    drawExit(state, context, sprites, reducedMotion);
-    drawLumens(state, context, sprites.cyan, reducedMotion);
-    drawTrail(state.echo, context, sprites.red, 'echo', reducedMotion, state.frame);
-    drawTrail(state.player, context, sprites.gold, 'player', reducedMotion, state.frame);
-    drawDevourers(state, context, sprites.danger);
+    drawExit(state, context, sprites, reducedMotion, openPath);
+    drawLumens(state, context, sprites.cyan, reducedMotion, openPath);
+    drawTrail(state.echo, context, sprites.red, 'echo', reducedMotion, state.frame, openPath);
+    drawTrail(state.player, context, sprites.gold, 'player', reducedMotion, state.frame, openPath);
+    drawDevourers(state, context, sprites.danger, openPath);
     drawParticles(particles, context, sprites);
-    drawCollapse(state, context);
+    drawCollapse(state, context, openPath, options.showCollapse !== false);
     if (state.lastRecording && state.caveTime < 3 && !state.echo.dead) drawEchoLabel(state.echo, context);
     context.restore();
 
@@ -102,6 +105,18 @@ function makeLayer(width, height) {
   canvas.width = width;
   canvas.height = height;
   return canvas;
+}
+
+function makeOpenPath(cave, contours) {
+  const path = new Path2D();
+  path.rect(0, 0, cave.pixelWidth, cave.pixelHeight);
+  for (const loop of contours) {
+    if (loop.length < 4) continue;
+    path.moveTo(loop[0].x, loop[0].y);
+    for (let index = 1; index < loop.length; index += 1) path.lineTo(loop[index].x, loop[index].y);
+    path.closePath();
+  }
+  return path;
 }
 
 function rememberLight(state, memory, sprite) {
@@ -157,7 +172,7 @@ function clampCamera(value, worldSize, viewSize) {
   return Math.max(0, Math.min(worldSize - viewSize, value));
 }
 
-function drawTrail(beam, context, sprite, kind, reducedMotion, frame) {
+function drawTrail(beam, context, sprite, kind, reducedMotion, frame, openPath) {
   const points = beam.trail.length ? [...beam.trail, { x: beam.x, y: beam.y }] : [];
   if (points.length < 2) return;
   const player = kind === 'player';
@@ -165,6 +180,7 @@ function drawTrail(beam, context, sprite, kind, reducedMotion, frame) {
   const body = player ? '255,164,47' : '255,70,29';
   const core = player ? '255,244,198' : '255,194,132';
   context.save();
+  context.clip(openPath, 'evenodd');
   context.globalCompositeOperation = 'lighter';
   context.lineCap = 'round';
   context.lineJoin = 'round';
@@ -205,11 +221,17 @@ function drawTrail(beam, context, sprite, kind, reducedMotion, frame) {
   context.restore();
 }
 
-function drawLumens(state, context, sprite, reducedMotion) {
+function drawLumens(state, context, sprite, reducedMotion, openPath) {
   for (const lumen of state.cave.lumens) {
     if (lumen.taken) continue;
     const pulse = reducedMotion ? 0.85 : 0.78 + Math.sin(state.frame * 0.09 + lumen.phase) * 0.18;
     drawSprite(context, sprite, lumen.x, lumen.y, lumen.rich ? 1.15 : 0.72, pulse);
+  }
+  context.save();
+  context.clip(openPath, 'evenodd');
+  for (const lumen of state.cave.lumens) {
+    if (lumen.taken) continue;
+    const pulse = reducedMotion ? 0.85 : 0.78 + Math.sin(state.frame * 0.09 + lumen.phase) * 0.18;
     context.fillStyle = `rgba(220,253,255,${0.75 * pulse})`;
     context.beginPath();
     context.arc(lumen.x, lumen.y, lumen.rich ? 3 : 2, 0, Math.PI * 2);
@@ -222,13 +244,15 @@ function drawLumens(state, context, sprite, reducedMotion) {
       context.stroke();
     }
   }
+  context.restore();
 }
 
-function drawExit(state, context, sprites, reducedMotion) {
+function drawExit(state, context, sprites, reducedMotion, openPath) {
   const { x, y } = tileCenter(state.cave.exit);
   const pulse = reducedMotion ? 0.85 : 0.82 + Math.sin(state.frame * 0.05) * 0.16;
   drawSprite(context, sprites.cyan, x, y, 2.1, pulse);
   context.save();
+  context.clip(openPath, 'evenodd');
   context.translate(x, y);
   context.rotate(reducedMotion ? 0 : state.frame * 0.008);
   for (let ring = 0; ring < 3; ring += 1) {
@@ -283,32 +307,53 @@ function drawEchoLabel(echo, context) {
   context.restore();
 }
 
-function drawDevourers(state, context, sprite) {
+function drawDevourers(state, context, sprite, openPath) {
   for (const devourer of state.cave.devourers) {
     if (devourer.eyes <= 0 && !devourer.active) continue;
     const blink = devourer.active ? 0.95 : Math.max(0.15, devourer.eyes);
     drawSprite(context, sprite, devourer.x, devourer.y, 0.8, blink * 0.75);
+  }
+  context.save();
+  context.clip(openPath, 'evenodd');
+  for (const devourer of state.cave.devourers) {
+    if (devourer.eyes <= 0 && !devourer.active) continue;
+    const blink = devourer.active ? 0.95 : Math.max(0.15, devourer.eyes);
     context.fillStyle = `rgba(255,230,220,${blink})`;
     context.beginPath();
     context.ellipse(devourer.x - 7, devourer.y, 4, 6, 0, 0, Math.PI * 2);
     context.ellipse(devourer.x + 7, devourer.y, 4, 6, 0, 0, Math.PI * 2);
     context.fill();
   }
+  context.restore();
 }
 
-function drawCollapse(state, context) {
-  if (!state.cave.photoFinish) return;
+function drawCollapse(state, context, openPath, visible) {
+  if (!visible || !state.cave.photoFinish) return;
   const x = state.cave.collapsedX;
+  context.save();
+  context.clip(openPath, 'evenodd');
   context.globalCompositeOperation = 'source-over';
-  context.fillStyle = '#000';
-  context.fillRect(0, 0, x, state.cave.pixelHeight);
+  context.fillStyle = 'rgba(0,0,0,0.96)';
+  context.fillRect(0, 0, Math.max(0, x - 70), state.cave.pixelHeight);
+  const darkness = context.createLinearGradient(x - 70, 0, x + 70, 0);
+  darkness.addColorStop(0, 'rgba(0,0,0,0.96)');
+  darkness.addColorStop(0.55, 'rgba(0,0,0,0.82)');
+  darkness.addColorStop(1, 'rgba(0,0,0,0)');
+  context.fillStyle = darkness;
+  context.fillRect(x - 70, 0, 140, state.cave.pixelHeight);
   context.globalCompositeOperation = 'lighter';
-  context.strokeStyle = 'rgba(255,52,35,0.9)';
-  context.lineWidth = 9;
+  const glow = context.createLinearGradient(x - 3, 0, x + 22, 0);
+  glow.addColorStop(0, 'rgba(255,52,35,0.42)');
+  glow.addColorStop(1, 'rgba(255,52,35,0)');
+  context.fillStyle = glow;
+  context.fillRect(x - 3, 0, 25, state.cave.pixelHeight);
+  context.strokeStyle = 'rgba(255,76,48,0.72)';
+  context.lineWidth = 1.5;
   context.beginPath();
   context.moveTo(x, 0);
   context.lineTo(x, state.cave.pixelHeight);
   context.stroke();
+  context.restore();
 }
 
 function consumeEvents(state, particles) {

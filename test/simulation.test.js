@@ -34,6 +34,12 @@ test('300 seeds have five reachable caverns with clear starts and lumens', () =>
         const y = Math.floor(lumen.y / TILE);
         assert.ok(reachable.has(`${x},${y}`), `seed ${seed} cavern ${cavern} lumen unreachable`);
       }
+      if (seed <= 40) {
+        assert.ok(countTurns(cave.waypoints) >= 3 + cavern, `seed ${seed} cavern ${cavern} has too few turns`);
+        assert.ok(cave.waypoints.some((point, index) => index > 0 && point.x < cave.waypoints[index - 1].x), `seed ${seed} cavern ${cavern} never turns left`);
+        assert.ok(cave.forks.length >= 1, `seed ${seed} cavern ${cavern} has no rejoining fork`);
+        if (cavern >= 1) assert.ok(cave.shortcut?.length > 2, `seed ${seed} cavern ${cavern} has no shortcut`);
+      }
     }
   }
 });
@@ -61,9 +67,11 @@ test('a replayed Echo follows the recorded path exactly while undisturbed', () =
   }
 });
 
-test('holding any single direction survives twelve seconds on 50 seeds', () => {
+test('holding one direction survives twelve seconds but rarely clears cavern 1', () => {
   const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   for (const [x, y] of directions) {
+    let clears = 0;
+    let fullRuns = 0;
     for (let seed = 1; seed <= 50; seed += 1) {
       const state = startRun(seed);
       state.input = { x, y, dash: false };
@@ -71,7 +79,17 @@ test('holding any single direction survives twelve seconds on 50 seeds', () => {
       assert.equal(state.phase, 'playing', `direction ${x},${y} died on seed ${seed} at frame ${state.frame}`);
       assert.ok(state.player.longestStationaryContact < 0.5, `direction ${x},${y} stuck on seed ${seed}`);
       assert.ok(state.player.health > 0);
+      if (seed <= 40) {
+        for (let frame = 720; frame < 13200 && state.phase === 'playing'; frame += 1) {
+          stepSimulation(state, 1);
+          state.events.length = 0;
+        }
+        if (state.caveIndex >= 1 || state.phase === 'won') clears += 1;
+        if (state.phase === 'won') fullRuns += 1;
+      }
     }
+    assert.ok(clears <= 2, `direction ${x},${y} cleared cavern 1 on ${clears} seeds`);
+    assert.equal(fullRuns, 0, `direction ${x},${y} won a whole run`);
   }
 });
 
@@ -138,6 +156,8 @@ test('a decent bot keeps trails valid and lands in the tuned difficulty band', (
   const runs = 200;
   let firstCavernWins = 0;
   let fullRuns = 0;
+  let reviewFirstCavernWins = 0;
+  const reviewWinTimes = [];
   let shortestTrail = Infinity;
   for (let seed = 1; seed <= runs; seed += 1) {
     const state = startRun(seed);
@@ -157,12 +177,36 @@ test('a decent bot keeps trails valid and lands in the tuned difficulty band', (
       }
     }
     if (state.phase === 'won') fullRuns += 1;
+    if (seed <= 40) {
+      if (firstCavernSeen) reviewFirstCavernWins += 1;
+      if (state.phase === 'won') {
+        reviewWinTimes.push(state.totalRunTime);
+        assert.ok(state.totalRunTime >= 60 && state.totalRunTime <= 110, `seed ${seed} winning run lasted ${state.totalRunTime.toFixed(1)}s`);
+      }
+    }
     assert.ok(Number.isFinite(state.player.health));
     assert.ok(state.player.health >= 0);
   }
   const firstRate = firstCavernWins / runs;
   const fullRate = fullRuns / runs;
   console.info(`bot difficulty: cavern 1 ${firstCavernWins}/${runs} (${(firstRate * 100).toFixed(1)}%), all 5 ${fullRuns}/${runs} (${(fullRate * 100).toFixed(1)}%), shortest trail ${shortestTrail}`);
+  const reviewFullRate = reviewWinTimes.length / 40;
+  const averageWinTime = reviewWinTimes.reduce((sum, time) => sum + time, 0) / reviewWinTimes.length;
+  console.info(`review 2 bot: cavern 1 ${reviewFirstCavernWins}/40, all 5 ${reviewWinTimes.length}/40 (${(reviewFullRate * 100).toFixed(1)}%), winning time ${averageWinTime.toFixed(1)}s average (${Math.min(...reviewWinTimes).toFixed(1)}s to ${Math.max(...reviewWinTimes).toFixed(1)}s)`);
   assert.ok(firstRate >= 0.8, `cavern 1 win rate too low: ${firstRate}`);
   assert.ok(fullRate >= 0.1 && fullRate <= 0.6, `full-run rate outside band: ${fullRate}`);
+  assert.ok(reviewFirstCavernWins >= 36, `review 2 cavern 1 win rate too low: ${reviewFirstCavernWins}/40`);
+  assert.ok(reviewFullRate >= 0.2 && reviewFullRate <= 0.6, `review 2 full-run rate outside band: ${reviewFullRate}`);
 });
+
+function countTurns(points) {
+  let turns = 0;
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const first = Math.atan2(points[index].y - points[index - 1].y, points[index].x - points[index - 1].x);
+    const second = Math.atan2(points[index + 1].y - points[index].y, points[index + 1].x - points[index].x);
+    let delta = Math.abs(second - first);
+    if (delta > Math.PI) delta = Math.PI * 2 - delta;
+    if (delta >= Math.PI / 4) turns += 1;
+  }
+  return turns;
+}

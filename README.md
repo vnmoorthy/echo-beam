@@ -4,7 +4,13 @@ Echo Beam is a dependency-free browser game about a beam of light racing its own
 
 ## Run
 
-Open `index.html` directly in a modern browser, or host this folder with any static file server. There is no build step and all URLs are relative, so the game works from a sub-path.
+Run a local static server:
+
+```sh
+python3 -m http.server 8000
+```
+
+Open http://localhost:8000. There is no build step and all URLs are relative, so the game also works from a sub-path on any static host.
 
 ## Play
 
@@ -27,3 +33,7 @@ Or run Node's test runner directly:
 ```sh
 node --test
 ```
+
+## How AI was used
+
+GLM 5.3 wrote the first version and Kimi K3.1 Pro did the rework, both on Fireworks through Codex CLI. A Claude session wrote the reviews and ran the play tests. The idea was picked from pitches by several models.
