@@ -383,8 +383,8 @@ export function startGame() {
           }
         }
       }
-      audio.update(state, menu || paused || state.phase !== 'playing');
-      audio.handleEvents(state.events);
+      audio.update(state, menu || paused || state.phase !== 'playing', playerPlace(state));
+      audio.handleEvents(state.events, !menu);
       if (!menu) touch.vibrate(state.events);
       touch.drawStick(menu || paused || state.phase !== 'playing' ? null : input.stick);
       view = renderer.render(state, window.innerWidth, window.innerHeight, delta, {

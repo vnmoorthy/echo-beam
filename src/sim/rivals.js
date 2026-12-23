@@ -48,6 +48,7 @@ export function updateSteals(state) {
       if (!touchesTrail(thief, victim)) continue;
       const amount = STEAL * (thief.boons.thief ? 2 : 1);
       if (!hurtBeam(state, victim, amount / (victim.toughness ?? 1), victim === state.player ? 'robbed' : 'steal')) continue;
+      state.events.at(-1).from = thief.color;
       thief.health = Math.min(thief.maxTrail, thief.health + amount);
       if (thief === state.player) state.score += 60;
     }

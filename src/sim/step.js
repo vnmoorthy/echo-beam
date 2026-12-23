@@ -390,7 +390,7 @@ function updateExits(state) {
   }
   result.offers = boonOffers(state.seed, state.caveIndex, player.boons);
   state.phase = 'reward';
-  state.events.push({ type: 'cavern', index: state.caveIndex + 1, x: exit.x, y: exit.y });
+  state.events.push({ type: 'cavern', index: state.caveIndex + 1, place: result.place, x: exit.x, y: exit.y });
 }
 
 function checkBeamLife(state, beam) {

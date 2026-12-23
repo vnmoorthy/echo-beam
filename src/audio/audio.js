@@ -1,4 +1,5 @@
 import { createMusic } from './music.js';
+import { createVoices } from './voices.js';
 
 const VOLUME = 0.65;
 const SOUND_KEY = 'echo-beam-sound';
@@ -8,6 +9,7 @@ export class AudioEngine {
     this.context = null;
     this.master = null;
     this.music = null;
+    this.voices = null;
     this.muted = readMuted();
   }
 
@@ -24,6 +26,8 @@ export class AudioEngine {
     this.master.gain.value = this.muted ? 0 : VOLUME;
     this.master.connect(limiter);
     this.music = createMusic(context, this.master);
+    this.voices = createVoices(context, this.master);
+    this.voices.load();
   }
 
   setMuted(value) {
@@ -36,18 +40,21 @@ export class AudioEngine {
     }
   }
 
-  /** calm: a menu, pause or reward screen is open. */
-  update(state, calm) {
+  /** calm: a menu, pause or reward screen is open. place: the player's position among the racers. */
+  update(state, calm, place) {
     if (!this.context || this.context.state !== 'running') return;
     const now = this.context.currentTime;
     const hunters = state.cave.devourers.filter((item) => item.active).length;
     const danger = Math.max(0, Math.min(1, 1 - state.player.health / 200 + hunters * 0.06 + (state.lastChance === null ? 0 : 0.6)));
-    this.music.setVolume(calm ? 0.7 : 1, now);
+    if (!calm) this.voices.follow(state, place, state.rivals.length + 1);
+    this.music.setVolume((calm ? 0.7 : 1) * (this.voices.speaking ? 0.45 : 1), now);
     this.music.tick(now, calm ? 0 : Math.min(4, state.caveIndex + 1), calm ? 0 : danger);
   }
 
-  handleEvents(events) {
+  /** talk: false behind the menu, where the demo race stays quiet. */
+  handleEvents(events, talk) {
     if (!this.context || this.context.state !== 'running') return;
+    if (talk) this.voices.handleEvents(events);
     for (const event of events) {
       if (event.type === 'lumen') this.note(event);
       else if (event.type === 'dash') this.blip(310, 0.14, 'triangle', 0.09);

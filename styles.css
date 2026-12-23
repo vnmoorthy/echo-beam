@@ -631,3 +631,7 @@ button:focus-visible {
     animation: none !important;
   }
 }
+
+#credit { margin: 10px 0 0; font-size: 12px; opacity: 0.6; }
+#credit a { color: inherit; }
+@media (max-height: 420px) { #credit { display: none; } }

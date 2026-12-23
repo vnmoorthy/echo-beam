@@ -61,12 +61,19 @@ python3 tools/make_textures.py
 
 Resolution follows the frame rate, and phones use fewer lights and shadow steps. Without WebGL 2 the game uses its Canvas 2D renderer; add `?renderer=2d` to the address to see it.
 
+## Voices
+
+An announcer calls the race and all four rivals talk: they taunt you at the start of a stage, gloat when they steal your light and complain when you steal theirs. The 36 lines were performed by **ElevenLabs** (Eleven v4, text to speech), with one voice for each character. `src/audio/voices.js` picks a line for each race event, lets one voice speak at a time and turns the music down under it. The sound switch mutes the voices too.
+
+The recordings are in `assets/voice`. They were made on the ElevenLabs Free plan on 22 December 2026, so they are for non-commercial use only and the repository licence does not cover them.
+
 ## Music
 
-The soundtrack is written as notes in `src/audio/music.js` and played by Web Audio oscillators. Each stage adds a layer, and danger opens the filter. There are no audio files.
+The soundtrack is written as notes in `src/audio/music.js` and played by Web Audio oscillators. Each stage adds a layer, and danger opens the filter. The music and sound effects use no audio files.
 
 ## How AI was used
 
 - **GLM 5.3** wrote the first version and **Kimi K3.1 Pro** did the rework and the first WebGL renderer, both on Fireworks through Codex CLI.
 - **Claude Opus 5.6** in Claude Code made the current surfaces, lighting, phone layout and tilt steering, the rivals, hazards, rewards, music and leaderboard, and ran the play tests. Claude also reviewed the earlier builds.
+- **ElevenLabs** Eleven v4 performed the announcer and the four rivals. Claude wrote the lines and the code that plays them.
 - The idea was picked from pitches by several models.
