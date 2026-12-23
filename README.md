@@ -1,6 +1,8 @@
 # Echo Beam
 
-Echo Beam is a dependency-free browser game about a beam of light racing its own recorded Echo through five generated caverns.
+You are a beam of light. Race four rivals, your own recorded Echo and other players' ghosts through five generated caverns. It runs in any modern browser, with no libraries and no build step.
+
+**Play:** https://vnmoorthy.github.io/echo-beam/
 
 ## Run
 
@@ -15,15 +17,24 @@ Open http://localhost:8000. There is no build step and all URLs are relative, so
 ## Play
 
 - **Computer:** steer with arrow keys, WASD or the mouse. Dash with Space.
-- **Phone, touch:** drag anywhere to steer with a floating thumb stick. Dash with the button or a second finger.
-- **Phone, tilt:** turn on *Tilt to steer* in the menu, then tip the phone. The way you hold it when a run starts counts as level. Tap to dash, or drag to take over by touch. iPhones ask for motion access once.
-- Collect lumens to extend your trail and multiplier.
-- Reach each exit before Echo; merging takes Echo's trail but resets the multiplier.
-- Pause with P, Escape or the pause button, restart with R, and mute with M.
+- **Phone:** tilt to steer. It is on from the start, and the way you hold the phone when a run begins counts as level. Tap to dash, or drag to take over by touch. iPhones ask for motion access on the first Play tap. Switch tilt off in the menu if you prefer touch.
+- Get to the exit. Rivals who go dark are out, and if nobody does, the last one through is. When everyone else has finished you have a few seconds left.
+- Crystals lengthen your trail, which is also your life. From stage 2 it fades by itself.
+- Dash through a rival to steal its light. Bold rivals do the same to you.
+- Watch for walls that burn, orange rings where rocks are about to fall, and Devourers, which hunt the longest trail.
+- Meet your Echo to merge: you take its trail but lose your multiplier.
+- After every stage you get a medal, points for your place, and a choice of one reward in three. Rewards last for the whole run.
+- Pause with P or Escape, pick a reward with 1, 2 or 3, restart with R, mute with M.
+
+## Leaderboard and ghosts
+
+The daily cave is the same for everyone. *Post score* opens a GitHub issue with your run in it: the steering inputs, not the score. A GitHub Action replays the run through the game's own rules, works out the real score, adds it to the board and answers you. Posting needs a GitHub account, and your user name is shown on the board. The day's three best runs become ghosts that everyone else races.
+
+*Challenge a friend* puts your run in a link, so they race your ghost in the same cave. That needs no account.
 
 ## Develop
 
-Run the deterministic simulation and bot-difficulty tests:
+Run all tests (rules, difficulty, replays, input, rendering):
 
 ```sh
 npm test
@@ -35,6 +46,11 @@ Or run Node's test runner directly:
 node --test
 ```
 
+- `src/sim` holds the rules. They step 60 times a second, never read the clock, and use their own sine, cosine and arctangent, so that a run replays the same in every browser and on the server.
+- `src/render`, `src/audio`, `src/input` and `src/ui` only read or feed that state.
+- `tools/update-leaderboard.mjs` and `.github/workflows/leaderboard.yml` check posted scores. The board is `leaderboard.json` on the `scores` branch.
+- `test/difficulty.test.js` keeps the game hard but fair: a bot with a person's reaction time must clear stage 1 in most caves and win all five in 6% to 30% of them.
+
 ## Graphics
 
 The cave is lit live in WebGL 2: a distance field of the walls drives their height, shadows and rough edges, and every beam, crystal and exit is a real light on the stone. The rock and floor surfaces are generated from noise, not photographed or downloaded. To remake them (needs NumPy, SciPy and Pillow):
@@ -45,8 +61,12 @@ python3 tools/make_textures.py
 
 Resolution follows the frame rate, and phones use fewer lights and shadow steps. Without WebGL 2 the game uses its Canvas 2D renderer; add `?renderer=2d` to the address to see it.
 
+## Music
+
+The soundtrack is written as notes in `src/audio/music.js` and played by Web Audio oscillators. Each stage adds a layer, and danger opens the filter. There are no audio files.
+
 ## How AI was used
 
 - **GLM 5.3** wrote the first version and **Kimi K3.1 Pro** did the rework and the first WebGL renderer, both on Fireworks through Codex CLI.
-- **Claude Opus 5.6** in Claude Code made the current surfaces, lighting, phone layout and tilt steering, and ran the play tests. Claude also reviewed the earlier builds.
+- **Claude Opus 5.6** in Claude Code made the current surfaces, lighting, phone layout and tilt steering, the rivals, hazards, rewards, music and leaderboard, and ran the play tests. Claude also reviewed the earlier builds.
 - The idea was picked from pitches by several models.

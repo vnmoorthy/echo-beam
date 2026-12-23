@@ -6,7 +6,7 @@ const DIRECTIONS = {
   ArrowUp: [0, -1], KeyW: [0, -1],
   ArrowDown: [0, 1], KeyS: [0, 1]
 };
-const COMMANDS = { KeyP: 'pause', Escape: 'pause', KeyR: 'restart', KeyM: 'mute' };
+const COMMANDS = { KeyP: 'pause', Escape: 'pause', KeyR: 'restart', KeyM: 'mute', Digit1: 'pick1', Digit2: 'pick2', Digit3: 'pick3' };
 const TAP_TIME = 260;
 const TAKE_OVER = 16;
 const DASH_HOLD = 90;

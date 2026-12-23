@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#000000">
-    <meta name="description" content="You are a beam of light racing your own recorded Echo through five caverns.">
+    <meta name="description" content="You are a beam of light racing your own recorded Echo through five caverns, against four rivals and other players.">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Echo Beam">
@@ -20,13 +20,14 @@
       <div class="hud-row">
         <span id="score">0</span>
         <span id="multiplier">x1.0</span>
-        <span id="cavern">1/5</span>
+        <span id="place">1st</span>
       </div>
       <div class="trail-meter"><div id="trail"></div></div>
       <div class="hud-row subtle">
-        <span id="seed"></span>
+        <span id="cavern">Stage 1 of 5</span>
         <span id="risk">Multiplier at risk</span>
       </div>
+      <ol id="standings" aria-label="Race order"></ol>
     </header>
     <button id="pause" class="touch-only round" type="button" aria-label="Pause"><i></i><i></i></button>
     <button id="dash" class="touch-only round" type="button">Dash</button>
@@ -36,15 +37,30 @@
       <h1 id="overlay-title">Echo Beam</h1>
       <p id="overlay-detail">Your last run comes back. Race it, or merge with it.</p>
       <div id="result-score" class="result-score" hidden><span>0</span><small>Score</small></div>
+      <ol id="medals" aria-label="Place in each stage" hidden></ol>
       <p id="run-sentence" class="sentence"></p>
+      <div id="offers" hidden></div>
+      <section id="board" aria-label="Leaderboard" hidden>
+        <div class="tabs">
+          <button id="board-today" class="link" type="button" aria-pressed="true">Today</button>
+          <button id="board-all" class="link" type="button" aria-pressed="false">All time</button>
+        </div>
+        <ol id="board-rows"></ol>
+      </section>
       <div class="actions">
         <button id="again" class="primary" type="button">Play</button>
+        <div id="share-actions" class="secondary-actions" hidden>
+          <button id="post" class="link strong" type="button">Post score</button>
+          <button id="challenge" class="link strong" type="button">Challenge a friend</button>
+        </div>
         <div class="secondary-actions">
           <button id="daily" class="link" type="button">Daily</button>
           <button id="new-cave" class="link" type="button">New cave</button>
+          <button id="open-board" class="link" type="button">Leaderboard</button>
         </div>
-        <div id="tilt-settings" class="secondary-actions" hidden>
-          <button id="tilt" class="switch" type="button" role="switch" aria-checked="false">Tilt to steer<i></i></button>
+        <div id="settings" class="secondary-actions">
+          <button id="sound" class="switch" type="button" role="switch" aria-checked="true">Sound<i></i></button>
+          <button id="tilt" class="switch" type="button" role="switch" aria-checked="false" hidden>Tilt to steer<i></i></button>
           <button id="recentre" class="link" type="button" hidden>Re-centre tilt</button>
         </div>
       </div>

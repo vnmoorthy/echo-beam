@@ -17,6 +17,7 @@ export function stateHash(state) {
   ];
   for (const point of state.player.trail.slice(-8)) parts.push(point.x.toFixed(2), point.y.toFixed(2));
   for (const point of state.echo.trail.slice(-8)) parts.push(point.x.toFixed(2), point.y.toFixed(2));
+  for (const rival of state.rivals) parts.push(rival.x.toFixed(3), rival.y.toFixed(3), rival.health.toFixed(3));
   for (const lumen of state.cave.lumens) parts.push(lumen.taken ? 1 : 0, lumen.rich ? 1 : 0);
   const text = parts.join('|');
   let hash = 2166136261;

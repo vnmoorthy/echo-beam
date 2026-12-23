@@ -3,10 +3,18 @@ import { createInput } from '../input/input.js';
 import { createRenderer } from '../render/renderer.js';
 import { botInput } from '../sim/ai.js';
 import { dailySeed } from '../sim/random.js';
-import { MAX_TRAIL, STEP } from '../sim/state.js';
-import { startRun, stepSimulation } from '../sim/step.js';
+import { encodeRun, replayRun } from '../sim/replay.js';
+import { playerPlace } from '../sim/rivals.js';
+import { STEP } from '../sim/state.js';
+import { chooseBoon, startRun, stepSimulation } from '../sim/step.js';
+import { createBoard, ghostRuns, postLink, raceLink, readRaceLink } from './board.js';
+import { createGhosts } from './ghosts.js';
+import { drawBoard, drawMedals, drawOffers, drawStandings, ordinal, stageText } from './panels.js';
 import { raceSummary, runSentence } from './result.js';
 import { createTouchControls } from './touch.js';
+
+// A finger still steering when a stage ends must not pick a reward by accident.
+const PICK_GUARD = 450;
 
 export function startGame() {
   const canvas = document.querySelector('#game');
@@ -15,7 +23,8 @@ export function startGame() {
     multiplier: document.querySelector('#multiplier'),
     cavern: document.querySelector('#cavern'),
     trail: document.querySelector('#trail'),
-    seed: document.querySelector('#seed'),
+    place: document.querySelector('#place'),
+    standings: document.querySelector('#standings'),
     hint: document.querySelector('#hint'),
     risk: document.querySelector('#risk'),
     hud: document.querySelector('.hud'),
@@ -27,12 +36,32 @@ export function startGame() {
     resultValue: document.querySelector('#result-score span'),
     again: document.querySelector('#again'),
     daily: document.querySelector('#daily'),
-    newCave: document.querySelector('#new-cave')
+    newCave: document.querySelector('#new-cave'),
+    caves: document.querySelector('#daily').parentElement,
+    medals: document.querySelector('#medals'),
+    offers: document.querySelector('#offers'),
+    share: document.querySelector('#share-actions'),
+    post: document.querySelector('#post'),
+    challenge: document.querySelector('#challenge'),
+    sound: document.querySelector('#sound'),
+    settings: document.querySelector('#settings'),
+    openBoard: document.querySelector('#open-board'),
+    board: document.querySelector('#board'),
+    boardRows: document.querySelector('#board-rows'),
+    boardToday: document.querySelector('#board-today'),
+    boardAll: document.querySelector('#board-all')
   };
   const renderer = createRenderer(canvas);
   const audio = new AudioEngine();
-  const daily = dailySeed(new Date().toISOString().slice(0, 10));
-  let selectedSeed = daily.value;
+  const today = new Date().toISOString().slice(0, 10);
+  const daily = dailySeed(today);
+  const board = createBoard();
+  const friend = readFriend();
+  let selectedSeed = friend?.seed ?? daily.value;
+  let ghosts = createGhosts([], selectedSeed);
+  let places = [];
+  let rewardShownAt = 0;
+  let boardOpen = false;
   let state = makeDemo(selectedSeed);
   let menu = true;
   let paused = false;
@@ -51,13 +80,18 @@ export function startGame() {
     tilt: touch.tilt,
     onFirstInput: () => audio.unlock(),
     onSteer: () => {
-      if (menu) play(selectedSeed);
+      if (menu && !boardOpen) play(selectedSeed);
     },
     getPointerAnchor: () => view ? { x: view.playerScreenX, y: view.playerScreenY } : null,
     onCommand: command
   });
 
   elements.again.addEventListener('click', () => {
+    audio.unlock();
+    if (boardOpen) {
+      closeBoard();
+      return;
+    }
     touch.begin();
     if (paused) command('pause');
     else if (menu) play(selectedSeed);
@@ -68,6 +102,123 @@ export function startGame() {
     caveCounter += 1;
     selectCave((Date.now() ^ (caveCounter * 0x9e3779b9)) >>> 0);
   });
+  elements.sound.addEventListener('click', () => {
+    audio.unlock();
+    command('mute');
+  });
+  elements.openBoard.addEventListener('click', () => openBoard());
+  elements.boardToday.addEventListener('click', () => showBoardRows('today'));
+  elements.boardAll.addEventListener('click', () => showBoardRows('all'));
+  elements.post.addEventListener('click', postScore);
+  elements.challenge.addEventListener('click', challengeFriend);
+
+  function readFriend() {
+    const run = readRaceLink(window.location.hash);
+    if (!run) return null;
+    try {
+      const { seed, score } = replayRun(run);
+      return { seed, score, run };
+    } catch {
+      return null;
+    }
+  }
+
+  /** A friend's run if this is their cave, otherwise today's best players on the daily cave. */
+  function ghostsFor(seed) {
+    if (friend?.seed === seed) return [{ name: 'Friend', run: friend.run }];
+    return seed === daily.value ? ghostRuns(board.data, today) : [];
+  }
+
+  async function postScore() {
+    const run = encodeRun(state);
+    const { url, needsPaste } = postLink(state.score, run);
+    if (needsPaste) await copy(run);
+    window.open(url, '_blank', 'noopener');
+  }
+
+  async function challengeFriend() {
+    const url = raceLink(window.location, encodeRun(state));
+    const text = `I scored ${state.score.toLocaleString()} in Echo Beam. Race my ghost:`;
+    if (touch.available && navigator.share) {
+      try {
+        await navigator.share({ title: 'Echo Beam', text, url });
+        return;
+      } catch (error) {
+        if (error.name === 'AbortError') return;
+      }
+    }
+    touch.say(await copy(`${text} ${url}`) ? 'Challenge link copied. Send it to a friend.' : 'The link could not be copied.');
+  }
+
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function openBoard() {
+    boardOpen = true;
+    elements.title.textContent = 'Leaderboard';
+    elements.detail.textContent = 'Every score is replayed and checked before it counts.';
+    elements.sentence.textContent = '';
+    showParts({ board: true });
+    elements.again.textContent = 'Back';
+    showBoardRows('today');
+    board.load().then(() => {
+      if (boardOpen) showBoardRows(elements.boardAll.getAttribute('aria-pressed') === 'true' ? 'all' : 'today');
+    });
+  }
+
+  function closeBoard() {
+    boardOpen = false;
+    if (menu) showMenu();
+    else if (paused) showPause();
+    else showResult();
+  }
+
+  function showBoardRows(tab) {
+    elements.boardToday.setAttribute('aria-pressed', String(tab === 'today'));
+    elements.boardAll.setAttribute('aria-pressed', String(tab === 'all'));
+    const rows = tab === 'today' ? board.data.daily[today] || [] : board.data.all;
+    drawBoard(elements.boardRows, rows, board.loaded ? 'No scores yet. Be the first.' : 'The board has not loaded. Check your connection.');
+  }
+
+  /** Which parts of the overlay this screen uses. */
+  function showParts({ score = false, medals = false, offers = [], board: showBoard = false, share = false, again = true, caves = again, settings = again } = {}) {
+    elements.resultScore.hidden = !score;
+    drawMedals(elements.medals, medals ? places : []);
+    drawOffers(elements.offers, offers, pick);
+    elements.board.hidden = !showBoard;
+    elements.overlay.classList.toggle('reading', showBoard);
+    elements.share.hidden = !share;
+    elements.again.hidden = !again;
+    elements.caves.hidden = !caves || showBoard;
+    elements.settings.hidden = !settings || showBoard;
+    elements.sound.setAttribute('aria-checked', String(!audio.muted));
+  }
+
+  function pick(index) {
+    if (state.phase !== 'reward' || performance.now() - rewardShownAt < PICK_GUARD) return;
+    audio.unlock();
+    chooseBoon(state, index);
+    ghosts.enterStage(state.caveIndex);
+    input.release();
+    accumulator = 0;
+    hideOverlay();
+  }
+
+  function showReward() {
+    places.push(state.stageResult.place);
+    rewardShownAt = performance.now();
+    elements.title.textContent = `Stage ${state.caveIndex + 1} clear`;
+    elements.detail.textContent = stageText(state.stageResult);
+    elements.sentence.textContent = 'Choose your reward';
+    showParts({ medals: true, offers: state.stageResult.offers, again: false });
+    setOverlayVisible(true);
+  }
 
   function makeDemo(seed) {
     const demo = startRun(seed);
@@ -80,6 +231,8 @@ export function startGame() {
   function play(seed, previous = {}) {
     selectedSeed = seed;
     state = startRun(seed, previous);
+    ghosts = createGhosts(ghostsFor(seed), seed);
+    places = [];
     menu = false;
     resetPresentation();
   }
@@ -96,8 +249,14 @@ export function startGame() {
   function command(name) {
     if (name === 'mute') {
       audio.setMuted(!audio.muted);
+      elements.sound.setAttribute('aria-checked', String(!audio.muted));
       return;
     }
+    if (name.startsWith('pick')) {
+      pick(Number(name.slice(4)) - 1);
+      return;
+    }
+    if (boardOpen) return;
     if (name === 'pause' && !menu && state.phase === 'playing') {
       paused = !paused;
       input.release();
@@ -107,7 +266,7 @@ export function startGame() {
     }
     if (name === 'restart') {
       if (menu) play(selectedSeed);
-      else play(state.seed, { recording: state.recording });
+      else play(state.seed, { recording: state.recording, picks: state.picks });
     }
   }
 
@@ -131,9 +290,12 @@ export function startGame() {
 
   function showMenu() {
     elements.title.textContent = 'Echo Beam';
-    elements.detail.textContent = 'Your last run comes back. Race it, or merge with it.';
+    const rivals = ghostsFor(selectedSeed).map((ghost) => ghost.name);
+    elements.detail.textContent = friend?.seed === selectedSeed
+      ? `A friend scored ${friend.score.toLocaleString()} here. Race their ghost.`
+      : rivals.length ? `Five stages, four rivals, and the ghosts of ${rivals.join(', ')}.` : 'Five stages, four rivals, and your own last run.';
     elements.sentence.textContent = '';
-    elements.resultScore.hidden = true;
+    showParts();
     elements.again.textContent = 'Play';
     setOverlayVisible(true);
   }
@@ -142,7 +304,7 @@ export function startGame() {
     elements.title.textContent = 'Paused';
     elements.detail.textContent = touch.available ? 'Tap Resume to continue' : 'P or Escape to continue';
     elements.sentence.textContent = '';
-    elements.resultScore.hidden = true;
+    showParts();
     elements.again.textContent = 'Resume';
     setOverlayVisible(true);
   }
@@ -158,30 +320,46 @@ export function startGame() {
   function updateHud() {
     elements.score.textContent = state.score.toLocaleString();
     elements.multiplier.textContent = `x${state.multiplier.toFixed(1)}`;
-    elements.cavern.textContent = `${state.caveIndex + 1}/5`;
-    elements.trail.style.width = `${Math.max(0, Math.min(100, state.player.health / MAX_TRAIL * 100))}%`;
-    elements.seed.textContent = state.lastRecording ? `Seed ${state.seed} · Echo` : `Seed ${state.seed} · First Light`;
+    elements.cavern.textContent = `Stage ${state.caveIndex + 1} of 5`;
+    elements.trail.style.width = `${Math.max(0, Math.min(100, state.player.health / state.player.maxTrail * 100))}%`;
+    if (state.caveFrame % 10 === 1) {
+      elements.place.textContent = ordinal(playerPlace(state));
+      drawStandings(elements.standings, state);
+    }
+    elements.hint.classList.toggle('urgent', state.lastChance !== null);
     const echoDistance = Math.hypot(state.player.x - state.echo.x, state.player.y - state.echo.y);
     const risky = !menu && !paused && state.phase === 'playing' && !state.echo.dead && echoDistance < 170;
     elements.risk.classList.toggle('visible', risky);
     if (menu || paused || state.phase !== 'playing') {
       elements.hint.textContent = '';
+    } else if (state.lastChance !== null) {
+      elements.hint.textContent = `Last! ${Math.ceil(state.lastChance)}`;
     } else if (state.time < 10) {
-      elements.hint.textContent = state.time < 3.4 ? touch.hint() : state.time < 6.8 ? 'Collect light' : 'Beat Echo';
+      elements.hint.textContent = state.time < 3.4 ? touch.hint() : state.time < 6.8 ? 'Collect light' : 'Do not finish last';
     } else elements.hint.textContent = '';
   }
 
   function finishRun() {
-    if (menu || resultRecorded || state.phase === 'playing') return;
+    if (menu || state.phase === 'playing') return;
+    if (state.phase === 'reward') {
+      if (places.length === state.caveIndex) showReward();
+      return;
+    }
+    if (resultRecorded) return;
     resultRecorded = true;
-    const best = Number(localStorage.getItem('echo-beam-best') || 0);
-    if (state.score > best) localStorage.setItem('echo-beam-best', String(state.score));
-    const displayedBest = Math.max(best, state.score);
+    if (state.phase === 'won') places.push(state.stageResult.place);
+    if (state.score > readBest()) saveBest(state.score);
+    showResult();
+  }
+
+  function showResult() {
     elements.title.textContent = state.phase === 'won' ? 'Five Caverns Lit' : 'Light Out';
     elements.resultValue.textContent = state.score.toLocaleString();
-    elements.resultScore.hidden = false;
-    elements.detail.textContent = `Best ${displayedBest.toLocaleString()} · ${raceSummary(state)}`;
+    elements.detail.textContent = friend?.seed === state.seed
+      ? `Friend ${friend.score.toLocaleString()} · ${state.score > friend.score ? 'you win' : 'they win'}`
+      : `Best ${readBest().toLocaleString()} · ${raceSummary(state)}`;
     elements.sentence.textContent = runSentence(state);
+    showParts({ score: true, medals: true, share: state.score > 0, settings: false });
     elements.again.textContent = 'Again';
     setOverlayVisible(true);
   }
@@ -196,6 +374,7 @@ export function startGame() {
         while (accumulator >= STEP) {
           state.input = menu ? botInput(state) : input.get();
           stepSimulation(state, 1);
+          if (!menu && state.phase === 'playing') ghosts.step();
           accumulator -= STEP;
           if (menu && state.phase !== 'playing') {
             state = makeDemo(selectedSeed);
@@ -204,11 +383,12 @@ export function startGame() {
           }
         }
       }
-      audio.update(state);
+      audio.update(state, menu || paused || state.phase !== 'playing');
       audio.handleEvents(state.events);
       if (!menu) touch.vibrate(state.events);
       touch.drawStick(menu || paused || state.phase !== 'playing' ? null : input.stick);
       view = renderer.render(state, window.innerWidth, window.innerHeight, delta, {
+        ghosts: menu ? [] : ghosts.visible(state.caveIndex),
         showCollapse: !menu && !paused && state.phase === 'playing'
       });
       state.events.length = 0;
@@ -235,6 +415,9 @@ export function startGame() {
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', onVisibility);
   showMenu();
+  board.load().then((loaded) => {
+    if (loaded && menu && !boardOpen) showMenu();
+  });
   requestAnimationFrame(frame);
 
   window.echoBeam = {
@@ -242,12 +425,16 @@ export function startGame() {
       return state;
     },
     start(seed) {
-      const recording = !menu && seed === state.seed ? state.recording : null;
-      play(seed >>> 0, { recording });
+      const repeat = !menu && seed === state.seed;
+      play(seed >>> 0, repeat ? { recording: state.recording, picks: state.picks } : {});
       return state;
     },
     step(count) {
       return stepSimulation(state, count);
+    },
+    choose(index) {
+      rewardShownAt = 0;
+      pick(index);
     },
     input(dirX, dirY, dash) {
       state.input = { x: dirX, y: dirY, dash: Boolean(dash) };
@@ -262,4 +449,20 @@ export function startGame() {
       document.removeEventListener('visibilitychange', onVisibility);
     }
   };
+}
+
+function readBest() {
+  try {
+    return Number(localStorage.getItem('echo-beam-best') || 0);
+  } catch {
+    return 0;
+  }
+}
+
+function saveBest(score) {
+  try {
+    localStorage.setItem('echo-beam-best', String(score));
+  } catch {
+    // Private browsing: the best score lasts until the page closes.
+  }
 }

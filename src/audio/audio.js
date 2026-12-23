@@ -1,54 +1,49 @@
+import { createMusic } from './music.js';
+
+const VOLUME = 0.65;
+const SOUND_KEY = 'echo-beam-sound';
+
 export class AudioEngine {
   constructor() {
     this.context = null;
     this.master = null;
-    this.droneGain = null;
-    this.droneFilter = null;
-    this.oscillators = [];
-    this.muted = false;
+    this.music = null;
+    this.muted = readMuted();
   }
 
   unlock() {
     if (this.context) {
-      if (this.context.state === 'suspended') this.context.resume();
+      if (this.context.state !== 'running') this.context.resume();
       return;
     }
     const context = new AudioContext();
     this.context = context;
+    const limiter = context.createDynamicsCompressor();
+    limiter.connect(context.destination);
     this.master = context.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.65;
-    this.master.connect(context.destination);
-    this.droneFilter = context.createBiquadFilter();
-    this.droneFilter.type = 'lowpass';
-    this.droneFilter.frequency.value = 360;
-    this.droneGain = context.createGain();
-    this.droneGain.gain.value = 0.05;
-    this.droneFilter.connect(this.droneGain);
-    this.droneGain.connect(this.master);
-    for (const frequency of [55, 82.5]) {
-      const oscillator = context.createOscillator();
-      oscillator.type = 'sawtooth';
-      oscillator.frequency.value = frequency;
-      oscillator.connect(this.droneFilter);
-      oscillator.start();
-      this.oscillators.push(oscillator);
-    }
+    this.master.gain.value = this.muted ? 0 : VOLUME;
+    this.master.connect(limiter);
+    this.music = createMusic(context, this.master);
   }
 
   setMuted(value) {
     this.muted = value;
-    if (this.master) this.master.gain.value = value ? 0 : 0.65;
+    if (this.master) this.master.gain.value = value ? 0 : VOLUME;
+    try {
+      localStorage.setItem(SOUND_KEY, value ? 'off' : 'on');
+    } catch {
+      // Private browsing: the choice lasts until the page closes.
+    }
   }
 
-  update(state) {
+  /** calm: a menu, pause or reward screen is open. */
+  update(state, calm) {
     if (!this.context || this.context.state !== 'running') return;
-    const hunters = state.cave.devourers.filter((item) => item.active).length;
-    const danger = Math.max(0, Math.min(1, 1 - state.player.health / 220 + hunters * 0.12));
     const now = this.context.currentTime;
-    this.droneGain.gain.setTargetAtTime(0.045 + danger * 0.075, now, 0.2);
-    this.droneFilter.frequency.setTargetAtTime(260 + danger * 650, now, 0.25);
-    this.oscillators[0].frequency.setTargetAtTime(52 - danger * 7, now, 0.4);
-    this.oscillators[1].frequency.setTargetAtTime(78 + danger * 10, now, 0.4);
+    const hunters = state.cave.devourers.filter((item) => item.active).length;
+    const danger = Math.max(0, Math.min(1, 1 - state.player.health / 200 + hunters * 0.06 + (state.lastChance === null ? 0 : 0.6)));
+    this.music.setVolume(calm ? 0.7 : 1, now);
+    this.music.tick(now, calm ? 0 : Math.min(4, state.caveIndex + 1), calm ? 0 : danger);
   }
 
   handleEvents(events) {
@@ -62,6 +57,12 @@ export class AudioEngine {
       else if (event.type === 'cavern') this.chord([261.63, 392, 523.25], 0.35, 0.08);
       else if (event.type === 'win') this.chord([329.63, 415.3, 493.88, 659.25], 1.1, 0.1);
       else if (event.type === 'out') this.noise(0.7, 260, 0.12);
+      else if (event.type === 'rockfall') this.noise(0.22, 420, 0.1);
+      else if (event.type === 'steal') this.blip(523, 0.16, 'square', 0.05);
+      else if (event.type === 'robbed' || event.type === 'rockHit') this.blip(120, 0.3, 'sawtooth', 0.11);
+      else if (event.type === 'shielded') this.chord([523.25, 783.99], 0.3, 0.07);
+      else if (event.type === 'secondWind') this.chord([220, 329.63, 440, 659.25], 0.8, 0.1);
+      else if (event.type === 'lastChance') this.chord([466.16, 440, 415.3], 0.4, 0.1);
     }
   }
 
@@ -125,5 +126,13 @@ export class AudioEngine {
     filter.connect(gain);
     gain.connect(this.master);
     source.start();
+  }
+}
+
+function readMuted() {
+  try {
+    return localStorage.getItem(SOUND_KEY) === 'off';
+  } catch {
+    return false;
   }
 }

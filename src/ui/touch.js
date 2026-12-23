@@ -1,30 +1,34 @@
 import { createTilt } from '../input/tilt.js';
 
 const TILT_KEY = 'echo-beam-tilt';
-const PULSES = { wallBurn: 25, dash: 12, merge: [30, 40, 30] };
+const PULSES = {
+  wallBurn: 25, dash: 12, merge: [30, 40, 30], robbed: 60, rockHit: 80, devourer: 80, steal: [15, 30, 15], cavern: [30, 50, 60], lastChance: [60, 60, 60]
+};
 
 /** Everything only a phone needs: tilt switch, on-screen buttons, thumb stick, vibration and wake lock. */
 export function createTouchControls({ onPause, onDash }) {
   const find = (selector) => document.querySelector(selector);
   const elements = {
-    settings: find('#tilt-settings'), toggle: find('#tilt'), recentre: find('#recentre'), notice: find('#notice'),
+    toggle: find('#tilt'), recentre: find('#recentre'), notice: find('#notice'),
     pause: find('#pause'), dash: find('#dash'), stick: find('#stick'), knob: find('#stick span')
   };
   const available = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   const quiet = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const tilt = createTilt(window, {
     onUnavailable(message) {
-      say(message);
-      choose(false);
+      // Not saved: the next visit asks the phone again.
+      wanted = false;
+      showChoice();
+      if (available) say(message);
     }
   });
-  let wanted = available && tilt.supported && read() === 'on';
+  let wanted = available && tilt.supported && read() !== 'off';
   let noticeTimer = 0;
   let wakeLock = null;
   let playing = false;
 
   document.body.classList.toggle('touch', available);
-  elements.settings.hidden = !(available && tilt.supported);
+  elements.toggle.hidden = !(available && tilt.supported);
   showChoice();
 
   elements.toggle.addEventListener('click', () => {
@@ -91,6 +95,7 @@ export function createTouchControls({ onPause, onDash }) {
   return {
     available,
     tilt,
+    say,
     /** Call from the tap that starts or resumes play. */
     begin() {
       if (wanted) tilt.enable();

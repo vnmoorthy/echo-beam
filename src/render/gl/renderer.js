@@ -1,7 +1,8 @@
 import { tileCenter } from '../../sim/cave.js';
 import { updateCamera } from '../camera.js';
 import { cavernContours } from '../cave.js';
-import { drawEchoLabel, drawExitArrow } from '../markers.js';
+import { drawExitArrow, drawNames } from '../markers.js';
+import { RACERS } from '../palette.js';
 import { spawnParticles, updateParticles } from '../particles.js';
 import { createBeamBatch, createFullscreen, createSpriteBatch, SHAPE } from './batches.js';
 import { buildDistanceField } from './distance.js';
@@ -16,10 +17,10 @@ const MAX_LIGHTS = 16;
 const FIELD_SCALE = 4;
 const TEXTURE_SIZE = 1024;
 const TILE_SPAN = 540;
-const PLAYER_BEAM = [1, 0.5, 0.13];
-const ECHO_BEAM = [1, 0.1, 0.02];
+const PLAYER_BEAM = RACERS.player.beam;
+const ECHO_BEAM = RACERS.echo.beam;
 const CRYSTAL = [0.34, 0.74, 1];
-const PARTICLE_COLORS = { cyan: [0.4, 0.82, 1], red: [1, 0.14, 0.03], gold: [1, 0.55, 0.14] };
+const PARTICLE_COLORS = { cyan: [0.4, 0.82, 1], red: [1, 0.14, 0.03], gold: [1, 0.55, 0.14], dust: [0.34, 0.27, 0.2] };
 
 export function createGLRenderer(canvas, { onContextLost = () => {} } = {}) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
@@ -115,6 +116,7 @@ export function createGLRenderer(canvas, { onContextLost = () => {} } = {}) {
   }
 
   function render(state, width, height, dt, options = {}) {
+    const ghosts = options.ghosts || [];
     if (cave !== state.cave) enterCavern(state.cave);
     spawnParticles(state.events, particles);
     updateParticles(particles, dt);
@@ -133,12 +135,12 @@ export function createGLRenderer(canvas, { onContextLost = () => {} } = {}) {
     gl.disable(gl.BLEND);
     drawMemory(state, dt);
     drawCave(state, view, collapsing);
-    drawEmissive(state, view);
+    drawEmissive(state, view, ghosts);
     drawBloom();
     pass(programs.finish, null, {
       uScene: scene.texture, uBloom: bloom[0].texture, uBloomStrength: 0.2 / budget.bloomLevels, uTime: time, uExposure: 1.12, uFlash: state.flash
     });
-    drawMarkers(state, width, height, shakeX, shakeY);
+    drawMarkers(state, ghosts, width, height, shakeX, shakeY);
 
     return {
       cameraX: camera.x,
@@ -186,7 +188,7 @@ export function createGLRenderer(canvas, { onContextLost = () => {} } = {}) {
     });
   }
 
-  function drawEmissive(state, view) {
+  function drawEmissive(state, view, ghosts) {
     const { player, echo } = state;
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -200,6 +202,9 @@ export function createGLRenderer(canvas, { onContextLost = () => {} } = {}) {
       const pulse = reducedMotion ? 1 : 1 + Math.sin(state.frame * 0.05 + lumen.phase) * 0.1;
       sprites.add(SHAPE.crystal, lumen.x, lumen.y - half * 0.2, half, half, CRYSTAL, pulse, (lumen.phase + lumen.x * 0.013 + lumen.y * 0.007) % 10);
     }
+    for (const rock of cave.rocks || []) {
+      if (rock.warning > 0) sprites.add(SHAPE.rock, rock.x, rock.y, 46, 46, [0.5, 0.42, 0.33], rock.warning, rock.offset);
+    }
     for (const devourer of cave.devourers) {
       if (devourer.eyes <= 0 && !devourer.active) continue;
       const strength = devourer.active ? 0.97 : Math.max(0.15, devourer.eyes) * 0.8;
@@ -210,6 +215,11 @@ export function createGLRenderer(canvas, { onContextLost = () => {} } = {}) {
     sprites.draw();
 
     beams.begin();
+    for (const ghost of ghosts) beams.add(ghost.beam, 11, [...RACERS.ghost.beam, 0.34]);
+    for (const rival of state.rivals || []) {
+      if (rival.finished) continue;
+      beams.add(rival, rival.dashTimer > 0 ? 20 : 14, [...RACERS[rival.color].beam, rival.dead ? 0.15 : 0.9]);
+    }
     beams.add(echo, echo.dashTimer > 0 ? 21 : 16, [...ECHO_BEAM, echo.dead ? 0.2 : 0.95]);
     beams.add(player, player.dashTimer > 0 ? 27 : 19, [...PLAYER_BEAM, player.dead ? 0.25 : 1]);
     use(programs.beam, { ...view, uTime: time });
@@ -217,6 +227,10 @@ export function createGLRenderer(canvas, { onContextLost = () => {} } = {}) {
 
     sprites.begin();
     if (!echo.dead) sprites.add(SHAPE.glow, echo.x, echo.y, 32, 32, ECHO_BEAM, 3.2);
+    for (const rival of state.rivals || []) {
+      if (!rival.dead && !rival.finished) sprites.add(SHAPE.glow, rival.x, rival.y, 26, 26, RACERS[rival.color].beam, 2);
+    }
+    if (player.shield > 0) sprites.add(SHAPE.ring, player.x, player.y, 24, 24, CRYSTAL, 0.8);
     if (!player.dead) sprites.add(SHAPE.glow, player.x, player.y, 34, 34, [1, 0.62, 0.24], player.dashTimer > 0 ? 3 : 2);
     for (const particle of particles) {
       const speed = Math.hypot(particle.vx, particle.vy);
@@ -241,15 +255,15 @@ export function createGLRenderer(canvas, { onContextLost = () => {} } = {}) {
     gl.disable(gl.BLEND);
   }
 
-  function drawMarkers(state, width, height, shakeX, shakeY) {
+  function drawMarkers(state, ghosts, width, height, shakeX, shakeY) {
     const { context } = overlay;
     context.clearRect(0, 0, width, height);
-    if (state.lastRecording && state.caveTime < 3 && !state.echo.dead) {
+    if (state.caveTime < 3.5 || ghosts.length) {
       context.save();
       context.translate(shakeX, shakeY);
       context.scale(camera.scale, camera.scale);
       context.translate(-camera.x, -camera.y);
-      drawEchoLabel(state.echo, context);
+      drawNames(state, ghosts, context);
       context.restore();
     }
     drawExitArrow(state, context, camera, width, height);

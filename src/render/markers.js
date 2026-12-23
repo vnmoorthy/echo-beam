@@ -1,4 +1,5 @@
 import { tileCenter } from '../sim/cave.js';
+import { RACERS } from './palette.js';
 
 /** Arrow at the screen edge that points to an exit outside the view. */
 export function drawExitArrow(state, context, view, width, height) {
@@ -27,8 +28,29 @@ export function drawExitArrow(state, context, view, width, height) {
   context.restore();
 }
 
-/** Names the Echo for the first seconds of a cavern. Drawn in world space. */
-export function drawEchoLabel(echo, context) {
+/** Names: Echo and rivals for the first seconds of a cavern, other players' ghosts always. Drawn in world space. */
+export function drawNames(state, ghosts, context) {
+  if (state.caveTime < 3.5) {
+    for (const rival of state.rivals || []) if (!rival.dead && !rival.finished) drawName(rival, rival.name, RACERS[rival.color].css, context);
+    if (state.lastRecording && !state.echo.dead) drawEchoLabel(state.echo, context);
+  }
+  for (const ghost of ghosts) drawName(ghost.beam, ghost.name, RACERS.ghost.css, context);
+}
+
+function drawName(beam, name, color, context) {
+  context.save();
+  context.font = '600 11px system-ui, sans-serif';
+  context.textAlign = 'center';
+  context.fillStyle = color;
+  context.shadowColor = '#000';
+  context.shadowBlur = 5;
+  // Racers start side by side, so their names take turns above and below.
+  const lane = beam.lane ?? 0;
+  context.fillText(name, beam.x, beam.y + (lane % 2 ? 28 : -18) + (lane % 2 ? 13 : -13) * Math.floor(lane / 2));
+  context.restore();
+}
+
+function drawEchoLabel(echo, context) {
   context.save();
   context.font = '600 11px system-ui, sans-serif';
   context.textAlign = 'center';

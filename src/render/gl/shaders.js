@@ -414,6 +414,22 @@ void main() {
     float slit = min(abs(left.x), abs(right.x));
     float glint = exp(-min(length(left - vec2(-0.2, -0.35)), length(right - vec2(-0.2, -0.35))) * 9.0);
     fragColor = vec4((vColor.rgb * eye * smoothstep(0.02, 0.34, slit) * 1.7 + vec3(1.0, 0.9, 0.8) * glint * eye * 2.4) * vColor.a, eye * vColor.a);
+  } else if (vShape == 6) {
+    // A boulder on its way down: the shadow closes in and darkens, then the stone fills it.
+    float ready = vColor.a;
+    float wide = mix(1.25, 0.78, ready);
+    float shadow = (1.0 - smoothstep(wide * 0.55, wide, radius)) * mix(0.25, 0.88, ready);
+    float rim = exp(-pow((radius - 0.80) * 13.0, 2.0)) * (0.35 + 0.65 * step(0.5, fract(ready * 5.0)));
+    float drop = smoothstep(0.82, 1.0, ready);
+    vec2 q = p / max(drop * 0.75, 0.02);
+    float shape = 0.78 + 0.32 * noise2(vec2(atan(q.y, q.x) * 1.6 + vSeed, vSeed)) ;
+    float stone = drop * (1.0 - smoothstep(shape - 0.08, shape, length(q)));
+    float grain = 0.55 + 0.6 * noise2(q * 5.0 + vSeed) + 0.5 * dot(normalize(vec3(-q, 0.8)), vec3(0.4, 0.6, 0.6));
+    vec3 warning = vec3(1.0, 0.24, 0.05) * rim * ready * 1.1;
+    fragColor = vec4(mix(warning, vColor.rgb * grain, stone), max(shadow, stone));
+  } else if (vShape == 7) {
+    float ring = exp(-pow((radius - 0.78) * 11.0, 2.0)) * (0.7 + 0.3 * sin(atan(p.y, p.x) * 5.0 + uTime * 3.0));
+    fragColor = vec4(vColor.rgb * ring * vColor.a * 1.6, 0.0);
   } else if (vShape == 5) {
     float spark = exp(-p.y * p.y * 9.0) * exp(-p.x * p.x * 3.0) * cut;
     fragColor = vec4((vColor.rgb * spark * 1.6 + vec3(1.0, 0.92, 0.75) * pow(spark, 4.0) * 1.5) * vColor.a, 0.0);

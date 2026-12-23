@@ -7,6 +7,14 @@ const BURSTS = {
   merge: { count: 48, kind: 'gold', speed: 190 },
   win: { count: 48, kind: 'cyan', speed: 190 },
   out: { count: 48, kind: 'cyan', speed: 190 },
+  rivalWallBurn: { count: 3, kind: 'gold', speed: 70 },
+  rockfall: { count: 16, kind: 'dust', speed: 120 },
+  rockHit: { count: 14, kind: 'gold', speed: 160 },
+  steal: { count: 22, kind: 'gold', speed: 170 },
+  robbed: { count: 22, kind: 'red', speed: 170 },
+  shielded: { count: 26, kind: 'cyan', speed: 150 },
+  secondWind: { count: 48, kind: 'gold', speed: 200 },
+  rivalOut: { count: 30, kind: 'red', speed: 150 },
   devourerWake: { count: 12, kind: 'red', speed: 85 }
 };
 

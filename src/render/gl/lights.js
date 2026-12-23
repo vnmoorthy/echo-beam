@@ -1,4 +1,5 @@
 import { tileCenter } from '../../sim/cave.js';
+import { RACERS } from '../palette.js';
 
 const PLAYER_COLOR = [1, 0.66, 0.34];
 const ECHO_COLOR = [1, 0.17, 0.05];
@@ -19,6 +20,9 @@ export function selectLights(state, limit = 16) {
   if (!echo.dead) add(echo, 80, 420, 3.4, ECHO_COLOR, 'echo');
   add(tileCenter(cave.exit), 130, 560, 3.4, EXIT_COLOR, 'exit');
 
+  for (const rival of nearest((state.rivals || []).filter((item) => !item.dead && !item.finished))) {
+    add(rival, 64, 250, 1.5, RACERS[rival.color].beam, 'rival');
+  }
   for (const [beam, color, strength] of [[player, PLAYER_COLOR, 0.4], [echo, ECHO_COLOR, 0.8]]) {
     const trail = beam.trail || [];
     if (!beam.dead && trail.length > 8) add(trail[Math.floor(trail.length * 0.45)], 60, 230, strength, color, 'trail');

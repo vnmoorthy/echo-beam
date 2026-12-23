@@ -1,7 +1,8 @@
 import { tileCenter } from '../sim/cave.js';
 import { updateCamera } from './camera.js';
 import { cacheCavern } from './cave.js';
-import { drawEchoLabel, drawExitArrow } from './markers.js';
+import { drawExitArrow, drawNames } from './markers.js';
+import { RACERS } from './palette.js';
 import { spawnParticles, updateParticles } from './particles.js';
 import { drawSprite, makeGlowSprite, makeLightSprite } from './sprites.js';
 
@@ -80,12 +81,16 @@ export function createRenderer(canvas) {
     context.globalCompositeOperation = 'lighter';
     drawExit(state, context, sprites, reducedMotion, openPath);
     drawLumens(state, context, sprites.cyan, reducedMotion, openPath);
+    drawRocks(state, context);
+    for (const ghost of options.ghosts || []) drawSimpleTrail(ghost.beam, RACERS.ghost.css, 0.35, context);
+    for (const rival of state.rivals) if (!rival.finished) drawSimpleTrail(rival, RACERS[rival.color].css, rival.dead ? 0.15 : 0.9, context);
     drawTrail(state.echo, context, sprites.red, 'echo', reducedMotion, state.frame, openPath);
     drawTrail(state.player, context, sprites.gold, 'player', reducedMotion, state.frame, openPath);
     drawDevourers(state, context, sprites.danger, openPath);
     drawParticles(particles, context, sprites);
     drawCollapse(state, context, openPath, options.showCollapse !== false);
-    if (state.lastRecording && state.caveTime < 3 && !state.echo.dead) drawEchoLabel(state.echo, context);
+    context.globalCompositeOperation = 'source-over';
+    drawNames(state, options.ghosts || [], context);
     context.restore();
 
     drawExitArrow(state, context, view, width, height);
@@ -193,6 +198,35 @@ function drawTrail(beam, context, sprite, kind, reducedMotion, frame, openPath) 
     context.beginPath();
     context.arc(beam.x, beam.y, beam.dashTimer > 0 ? 5 : 3.8, 0, Math.PI * 2);
     context.fill();
+  }
+  context.restore();
+}
+
+function drawSimpleTrail(beam, color, alpha, context) {
+  context.save();
+  context.globalAlpha = alpha;
+  context.strokeStyle = color;
+  context.lineCap = 'round';
+  context.lineWidth = 5;
+  context.beginPath();
+  for (const point of beam.trail) context.lineTo(point.x, point.y);
+  context.lineTo(beam.x, beam.y);
+  context.stroke();
+  context.restore();
+}
+
+function drawRocks(state, context) {
+  context.save();
+  context.globalCompositeOperation = 'source-over';
+  for (const rock of state.cave.rocks) {
+    if (rock.warning <= 0) continue;
+    context.fillStyle = `rgba(0,0,0,${0.3 + rock.warning * 0.5})`;
+    context.strokeStyle = `rgba(255,90,40,${rock.warning})`;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(rock.x, rock.y, 36, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
   }
   context.restore();
 }

@@ -59,8 +59,30 @@ body {
   font-weight: 500;
 }
 
-#seed {
+#cavern {
   opacity: 0.76;
+}
+
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#standings {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+#standings .out {
+  opacity: 0.3;
+  text-decoration: line-through;
+}
+
+#standings .through::after {
+  content: " ✓";
 }
 
 .trail-meter {
@@ -98,6 +120,11 @@ body {
 
 #risk.visible {
   opacity: 1;
+}
+
+#hint.urgent {
+  color: #ff9b78;
+  text-shadow: 0 0 22px rgba(255, 74, 30, 0.8);
 }
 
 .menu-open .hud,
@@ -178,6 +205,172 @@ p {
   text-transform: uppercase;
 }
 
+#medals {
+  display: flex;
+  gap: 8px;
+}
+
+#medals li {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #4a4238;
+  color: #e6d6b8;
+  font-size: 15px;
+  font-weight: 750;
+}
+
+#medals .gold {
+  background: linear-gradient(140deg, #fff0b8, #e79a17);
+  color: #3a2200;
+}
+
+#medals .silver {
+  background: linear-gradient(140deg, #f7fbff, #8f9dab);
+  color: #1c242c;
+}
+
+#medals .bronze {
+  background: linear-gradient(140deg, #ffc594, #a5561f);
+  color: #2d1300;
+}
+
+#offers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: min(680px, calc(100vw - 48px));
+}
+
+#offers button {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-height: 116px;
+  border: 1px solid rgba(255, 214, 125, 0.5);
+  border-radius: 16px;
+  padding: 18px 16px;
+  background: rgba(38, 24, 10, 0.78);
+  text-align: left;
+  animation: offer 260ms ease-out backwards;
+}
+
+#offers button:nth-child(2) {
+  animation-delay: 70ms;
+}
+
+#offers button:nth-child(3) {
+  animation-delay: 140ms;
+}
+
+#offers button:active {
+  border-color: #ffe2ab;
+  background: rgba(92, 56, 16, 0.86);
+}
+
+#offers strong {
+  color: #fff0c5;
+  font-size: 19px;
+}
+
+#offers span {
+  color: #ead8b7;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+@media (hover: hover) {
+  .primary:hover {
+    background: rgba(255, 196, 79, 0.32);
+  }
+
+  .link:hover,
+  .switch:hover {
+    color: #ffe2ab;
+  }
+
+  #offers button:hover {
+    border-color: #ffe2ab;
+    background: rgba(92, 56, 16, 0.86);
+  }
+}
+
+@keyframes offer {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+#overlay.reading {
+  background: rgba(0, 0, 0, 0.84);
+}
+
+#board {
+  width: min(460px, calc(100vw - 48px));
+}
+
+.tabs {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.link[aria-pressed="true"] {
+  color: #fff0c5;
+  text-decoration: underline;
+  text-underline-offset: 7px;
+}
+
+.link.strong {
+  color: #a7efff;
+}
+
+#board-rows {
+  max-height: min(46vh, 380px);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+#board-rows li {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12px;
+  border-bottom: 1px solid rgba(255, 224, 171, 0.14);
+  padding: 9px 4px;
+  color: #ead8b7;
+  font-size: 15px;
+}
+
+#board-rows b {
+  width: 1.6em;
+  color: #b9a780;
+  text-align: right;
+}
+
+#board-rows span {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#board-rows small {
+  color: #b9a780;
+  font-size: 12px;
+}
+
+#board-rows em {
+  color: #fff0c5;
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .actions {
   display: grid;
   justify-items: center;
@@ -209,10 +402,6 @@ button {
   font-weight: 750;
 }
 
-.primary:hover {
-  background: rgba(255, 196, 79, 0.32);
-}
-
 .link,
 .switch {
   min-height: 48px;
@@ -221,11 +410,6 @@ button {
   color: #c9b891;
   font-size: 14px;
   font-weight: 600;
-}
-
-.link:hover,
-.switch:hover {
-  color: #ffe2ab;
 }
 
 .switch {
@@ -335,13 +519,22 @@ body:not(.paused) #recentre {
 
 #notice {
   position: fixed;
-  right: 20px;
-  bottom: max(20px, env(safe-area-inset-bottom));
-  left: 20px;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  border-radius: 18px;
+  padding: 9px 18px;
+  background: rgba(28, 17, 7, 0.94);
   color: #ffd9a0;
+  transform: translateX(-50%);
   font-size: 14px;
   text-align: center;
   pointer-events: none;
+}
+
+#notice:empty {
+  display: none;
 }
 
 button:focus-visible {
@@ -374,6 +567,25 @@ button:focus-visible {
     margin-top: 4px;
   }
 
+  #medals li {
+    width: 26px;
+    height: 26px;
+    font-size: 13px;
+  }
+
+  #offers button {
+    min-height: 0;
+    padding: 12px;
+  }
+
+  #board-rows {
+    max-height: 34vh;
+  }
+
+  .reading p {
+    display: none;
+  }
+
   #hint {
     bottom: 6vh;
     font-size: 22px;
@@ -391,6 +603,20 @@ button:focus-visible {
     font-size: clamp(40px, 13vw, 54px);
   }
 
+  #offers {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  #offers button {
+    min-height: 0;
+    padding: 14px 16px;
+  }
+
+  .secondary-actions {
+    gap: 6px;
+  }
+
   p {
     max-width: 330px;
     font-size: 14px;
@@ -402,5 +628,6 @@ button:focus-visible {
   *::before,
   *::after {
     transition: none !important;
+    animation: none !important;
   }
 }

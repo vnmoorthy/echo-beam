@@ -1,4 +1,6 @@
+import { atan2, cos, length as span, sin } from './math.js';
 import { mulberry32 } from './random.js';
+import { placeRocks } from './rocks.js';
 
 export const TILE = 40;
 
@@ -71,6 +73,7 @@ export function generateCavern(seed, index) {
     shortcut,
     lumens,
     devourers,
+    rocks: placeRocks(seed, index, (part) => sampleRoute(route, routeLength * part)),
     collapsedX: 0,
     photoFinish: false
   };
@@ -101,8 +104,8 @@ function carveFork(grid, route, routeLength, radius, random, width, height) {
   const last = sampleRoute(route, routeLength * 0.48);
   const side = random() < 0.5 ? -1 : 1;
   const middle = {
-    x: clamp((first.x + last.x) / 2 - Math.sin(first.angle) * 150 * side, TILE * 2, (width - 2) * TILE),
-    y: clamp((first.y + last.y) / 2 + Math.cos(first.angle) * 150 * side, TILE * 2, (height - 2) * TILE)
+    x: clamp((first.x + last.x) / 2 - sin(first.angle) * 150 * side, TILE * 2, (width - 2) * TILE),
+    y: clamp((first.y + last.y) / 2 + cos(first.angle) * 150 * side, TILE * 2, (height - 2) * TILE)
   };
   const points = quadraticPoints(first, middle, last, 18);
   carvePolyline(grid, points, () => radius * 0.82);
@@ -150,7 +153,7 @@ function makeLumens(grid, route, routeLength, radius, random, width, height, sho
     for (let item = 0; item < size; item += 1) {
       const offset = (item - (size - 1) / 2) * 25;
       const sample = sampleRoute(route, center + offset);
-      const arc = Math.sin((item / Math.max(1, size - 1)) * Math.PI) * bend;
+      const arc = sin((item / Math.max(1, size - 1)) * Math.PI) * bend;
       const point = offsetNormal(sample, arc);
       points.push(point);
     }
@@ -164,7 +167,7 @@ function makeLumens(grid, route, routeLength, radius, random, width, height, sho
   for (let pocket = 0; pocket < 2; pocket += 1) {
     const origin = sampleRoute(route, routeLength * (0.34 + pocket * 0.34));
     const side = random() < 0.5 ? -1 : 1;
-    const normal = { x: -Math.sin(origin.angle) * side, y: Math.cos(origin.angle) * side };
+    const normal = { x: -sin(origin.angle) * side, y: cos(origin.angle) * side };
     const length = TILE * (2.5 + random() * 2.25);
     const end = {
       x: clamp(origin.x + normal.x * length, TILE * 2, (width - 3) * TILE),
@@ -172,10 +175,10 @@ function makeLumens(grid, route, routeLength, radius, random, width, height, sho
     };
     carveSegment(grid, origin, end, () => 0.9);
     carveDisk(grid, end.x / TILE, end.y / TILE, 1.2);
-    const tangent = { x: Math.cos(origin.angle), y: Math.sin(origin.angle) };
+    const tangent = { x: cos(origin.angle), y: sin(origin.angle) };
     for (let item = 0; item < 4; item += 1) {
       const along = (item - 1.5) * 21;
-      const curve = Math.sin((item / 3) * Math.PI) * 10 * side;
+      const curve = sin((item / 3) * Math.PI) * 10 * side;
       const point = {
         x: end.x + tangent.x * along - tangent.y * curve,
         y: end.y + tangent.y * along + tangent.x * curve
@@ -230,7 +233,7 @@ function nearestOpenWaypoint(point, grid) {
 }
 
 function carveSegment(grid, first, second, radiusAt) {
-  const distance = Math.hypot(second.x - first.x, second.y - first.y);
+  const distance = span(second.x - first.x, second.y - first.y);
   const steps = Math.max(1, Math.ceil(distance / (TILE * 0.3)));
   for (let step = 0; step <= steps; step += 1) {
     const amount = step / steps;
@@ -246,14 +249,14 @@ function carveDisk(grid, centerX, centerY, radius) {
   const maxY = Math.min(grid.length - 2, Math.ceil(centerY + radius));
   for (let y = minY; y <= maxY; y += 1) {
     for (let x = minX; x <= maxX; x += 1) {
-      if (Math.hypot(x + 0.5 - centerX, y + 0.5 - centerY) <= radius + 0.35) grid[y][x] = 0;
+      if (span(x + 0.5 - centerX, y + 0.5 - centerY) <= radius + 0.35) grid[y][x] = 0;
     }
   }
 }
 
 function measureRoute(route) {
   let length = 0;
-  for (let index = 1; index < route.length; index += 1) length += Math.hypot(route[index].x - route[index - 1].x, route[index].y - route[index - 1].y);
+  for (let index = 1; index < route.length; index += 1) length += span(route[index].x - route[index - 1].x, route[index].y - route[index - 1].y);
   return length;
 }
 
@@ -262,13 +265,13 @@ function sampleRoute(route, targetDistance) {
   for (let index = 1; index < route.length; index += 1) {
     const first = route[index - 1];
     const second = route[index];
-    const length = Math.hypot(second.x - first.x, second.y - first.y);
+    const length = span(second.x - first.x, second.y - first.y);
     if (remaining <= length || index === route.length - 1) {
       const amount = length ? clamp(remaining / length, 0, 1) : 0;
       return {
         x: first.x + (second.x - first.x) * amount,
         y: first.y + (second.y - first.y) * amount,
-        angle: Math.atan2(second.y - first.y, second.x - first.x)
+        angle: atan2(second.y - first.y, second.x - first.x)
       };
     }
     remaining -= length;
@@ -277,7 +280,7 @@ function sampleRoute(route, targetDistance) {
 }
 
 function offsetNormal(sample, amount) {
-  return { x: sample.x - Math.sin(sample.angle) * amount, y: sample.y + Math.cos(sample.angle) * amount };
+  return { x: sample.x - sin(sample.angle) * amount, y: sample.y + cos(sample.angle) * amount };
 }
 
 function ensureCurved(points) {
@@ -285,7 +288,7 @@ function ensureCurved(points) {
   const last = points[points.length - 1];
   const dx = last.x - first.x;
   const dy = last.y - first.y;
-  const length = Math.hypot(dx, dy) || 1;
+  const length = span(dx, dy) || 1;
   const curved = points.some((point) => Math.abs(dx * (first.y - point.y) - (first.x - point.x) * dy) / length > 4);
   if (curved) return;
   const middle = points[Math.floor(points.length / 2)];

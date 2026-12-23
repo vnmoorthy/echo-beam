@@ -1,0 +1,45 @@
+name: Leaderboard
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: leaderboard
+  cancel-in-progress: false
+
+jobs:
+  score:
+    if: startsWith(github.event.issue.title, '[score]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: scores
+          path: board
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The post is untrusted text. It is only ever read as data from the event file, never put into a command.
+      - name: Replay the run and update the board
+        run: node tools/update-leaderboard.mjs "$GITHUB_EVENT_PATH" board/leaderboard.json reply.md
+      - name: Save the board
+        working-directory: board
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add leaderboard.json
+          git diff --cached --quiet || (git commit -m "Update leaderboard" && git push origin scores)
+      - name: Reply and close
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          gh issue comment "$ISSUE" --body-file reply.md
+          gh issue close "$ISSUE"
