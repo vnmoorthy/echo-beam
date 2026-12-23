@@ -2,6 +2,7 @@ import { boonsAt } from './boons.js';
 import { generateCavern, TILE, tileCenter, worldToTile } from './cave.js';
 import { length } from './math.js';
 import { RIVALS } from './rivals.js';
+import { stageRules, startsDepth } from './stages.js';
 
 export { STEP } from './step-size.js';
 export const MAX_TRAIL = 360;
@@ -18,7 +19,7 @@ export function createBeam(cave, color, boons = {}) {
     health: START_TRAIL,
     maxTrail: MAX_TRAIL + 70 * (boons.long || 0),
     boons,
-    shield: boons.shield ? 1 : 0,
+    shield: boons.shield || 0,
     pace: 1,
     invulnerable: 0,
     dashTimer: 0,
@@ -51,6 +52,7 @@ export function createRun(seed, previous = {}) {
     input: { x: 0, y: 0, dash: false },
     recording: [],
     picks: [],
+    taken: {},
     previous: echoRun,
     lastRecording: echoRun ? previous.recording || echoRun.codes : null,
     score: 0,
@@ -73,20 +75,23 @@ export function createRun(seed, previous = {}) {
 }
 
 export function nextCavern(state, boons, rivals) {
-  const health = Math.max(110, state.player.health * 0.75) + (boons.long || 0) * 40;
-  enterCavern(state, state.caveIndex + 1, boons, health, rivals);
+  const index = state.caveIndex + 1;
+  // A new depth starts with a full light; otherwise most of what is left carries over.
+  const health = startsDepth(index) ? Infinity : Math.max(110, state.player.health * 0.75) + (boons.long || 0) * 40;
+  enterCavern(state, index, boons, health, rivals);
 }
 
 function enterCavern(state, index, boons, health, rivals) {
   const cave = generateCavern(state.seed, index);
   state.caveIndex = index;
+  state.rules = stageRules(index);
   state.cave = cave;
   state.caveTime = 0;
   state.caveFrame = 0;
   state.player = createBeam(cave, 'player', boons);
   state.player.health = Math.min(state.player.maxTrail, health);
   state.echo = createEcho(state, cave, index);
-  state.rivals = RIVALS.filter((rival) => rivals.includes(rival.id)).map((rival) => createRival(cave, rival, index));
+  state.rivals = RIVALS.filter((rival) => rivals.includes(rival.id)).map((rival) => createRival(cave, rival, state.rules));
   state.playerCaveFinish = false;
   state.echoCaveFinish = false;
   state.echoFinishFrame = null;
@@ -108,15 +113,15 @@ function createEcho(state, cave, index) {
   return echo;
 }
 
-function createRival(cave, rival, index) {
+function createRival(cave, rival, rules) {
   const beam = createBeam(cave, rival.id);
   const lane = RIVALS.indexOf(rival);
   beam.name = rival.name;
   beam.lane = lane;
   beam.delay = 10 + lane * 14;
   beam.reach = rival.reach;
-  beam.nerve = Math.min(1, rival.nerve + index * 0.15);
-  beam.basePace = rival.pace - 0.01 + index * 0.017;
+  beam.nerve = Math.min(1, rival.nerve + rules.rivalNerve);
+  beam.basePace = rival.pace - 0.01 + rules.rivalPace;
   beam.pace = beam.basePace;
   beam.toughness = 0.45;
   beam.y += (lane % 2 ? 1 : -1) * (18 + Math.floor(lane / 2) * 20);

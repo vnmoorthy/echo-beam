@@ -1,3 +1,5 @@
+import { STAGES, startsDepth } from '../sim/stages.js';
+
 /** Who says what. File names are assets/voice/<speaker>-<line>.mp3, all recorded with ElevenLabs. */
 export const LINES = {
   announcer: ['welcome', 'start', 'lead', 'behind', 'last', 'first', 'second', 'third', 'close', 'devourers', 'fading', 'echo', 'merge', 'final', 'win', 'out'],
@@ -32,14 +34,15 @@ export function createVoices(context, destination) {
     }
   }
 
-  /** The stage's opening line: the announcer first, then a different rival taunts at each stage. */
+  /** The stage's opening line: the announcer opens each depth, and a rival taunts at the stages between. */
   function openStage(state) {
     if (state.caveIndex === 0) {
       opened += 1;
       if (opened === 1) return say('announcer-start', 3);
       return say(state.previous ? 'announcer-echo' : 'announcer-welcome', 3);
     }
-    if (state.caveIndex === 4) return say('announcer-final', 3);
+    if (state.caveIndex === STAGES - 1) return say('announcer-final', 3);
+    if (startsDepth(state.caveIndex)) return say('announcer-welcome', 3);
     const rival = state.rivals[state.caveIndex % state.rivals.length];
     return rival && say(`${rival.color}-start`, 3);
   }

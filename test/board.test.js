@@ -51,18 +51,18 @@ test('the board keeps one checked best score per player', () => {
 
 test('bad posts change nothing', () => {
   const empty = { daily: {}, all: [] };
-  for (const body of ['', 'hello $(rm -rf /)', 'E1.zz', 'E1.1.____.0', `E1.1.${'A'.repeat(40)}.`, 'E1.1.AAE.9']) {
+  for (const body of ['', 'hello $(rm -rf /)', 'E2.zz', 'E2.1.____.0', `E2.1.${'A'.repeat(40)}.`, 'E2.1.AAE.9']) {
     const { board, reply } = addScore(empty, post('eve', body));
     assert.deepEqual(board, empty, body);
     assert.ok(reply.length > 10);
   }
-  assert.throws(() => decodeRun('E1.1.' + btoa(String.fromCharCode(2, 255).repeat(200)) + '.'), /too long/);
+  assert.throws(() => decodeRun('E2.1.' + btoa(String.fromCharCode(2, 255).repeat(230)) + '.'), /too long/);
 });
 
 test('links carry a run', () => {
-  const link = raceLink({ origin: 'https://a.b', pathname: '/echo-beam/' }, 'E1.9.AgE.0');
-  assert.equal(readRaceLink(new URL(link).hash), 'E1.9.AgE.0');
+  const link = raceLink({ origin: 'https://a.b', pathname: '/echo-beam/' }, 'E2.9.AgE.0');
+  assert.equal(readRaceLink(new URL(link).hash), 'E2.9.AgE.0');
   assert.equal(readRaceLink('#race=<script>'), null);
-  assert.match(postLink(120, 'E1.9.AgE.0').url, /issues\/new\?title=%5Bscore%5D\+120&body=/);
+  assert.match(postLink(120, 'E2.9.AgE.0').url, /issues\/new\?title=%5Bscore%5D\+120&body=/);
   assert.equal(postLink(1, 'x'.repeat(9000)).needsPaste, true);
 });

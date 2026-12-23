@@ -1,3 +1,6 @@
+/** The stone of each depth: amber, ice, ember, violet, near black. */
+export const DEPTH_TINTS = [[1, 1, 1], [0.55, 0.95, 1.5], [1.65, 0.62, 0.36], [1.05, 0.62, 1.6], [0.26, 0.4, 0.52]];
+
 /** Beam colours, linear light for WebGL. Gold is the player and red is Echo, so rivals stay away from both. */
 export const RACERS = {
   player: { beam: [1, 0.5, 0.13], css: '#ffc46a' },

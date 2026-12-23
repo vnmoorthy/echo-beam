@@ -19,7 +19,7 @@ export function raceSummary(state) {
 }
 
 export function runSentence(state) {
-  if (state.phase === 'won') return 'Five caverns remember you.';
+  if (state.phase === 'won') return 'You lit the way through the dark.';
   if (state.outReason === 'last') return 'Everyone else got out first.';
   if (state.echoCaveFinish) return 'Echo reached the light first.';
   if (state.merged) return 'You joined your Echo, but still went out.';

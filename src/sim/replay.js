@@ -1,7 +1,8 @@
+import { STAGES } from './stages.js';
 import { chooseBoon, startRun, stepSimulation } from './step.js';
 
-const VERSION = 'E1';
-const LONGEST_RUN = 60 * 60 * 6;
+const VERSION = 'E2';
+const LONGEST_RUN = 60 * 60 * 15;
 
 /**
  * A run as text: every steering step (64 directions, dash) with how long it was held, the boons picked,
@@ -22,9 +23,9 @@ export function decodeRun(text) {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error('Bad seed');
   const run = { seed, codes: unpackInputs(parts[2]), picks: unpackPicks(parts[3]), previous: null };
   if (parts.length === 8) {
-    const rich = parts[7].split('_').slice(0, 5).map((list) => list ? list.split('-').map((item) => parseInt(item, 36)) : []);
+    const rich = parts[7].split('_').slice(0, STAGES).map((list) => list ? list.split('-').map((item) => parseInt(item, 36)) : []);
     if (rich.flat().some((item) => !Number.isInteger(item) || item < 0 || item > 200)) throw new Error('Bad Echo');
-    const starts = parts[5].split('-').slice(0, 5).map((item) => parseInt(item, 36));
+    const starts = parts[5].split('-').slice(0, STAGES).map((item) => parseInt(item, 36));
     if (starts[0] !== 0 || starts.some((item) => !Number.isInteger(item) || item < 0)) throw new Error('Bad Echo');
     run.previous = { codes: unpackInputs(parts[4]), starts, picks: unpackPicks(parts[6]), rich };
   }
@@ -83,6 +84,6 @@ function unpackInputs(text) {
 }
 
 function unpackPicks(text) {
-  if (!/^[0-2]{0,4}$/.test(text)) throw new Error('Bad boons');
+  if (text.length >= STAGES || !/^[0-2]*$/.test(text)) throw new Error('Bad boons');
   return [...text].map(Number);
 }

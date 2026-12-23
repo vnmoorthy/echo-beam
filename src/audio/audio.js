@@ -1,5 +1,6 @@
 import { createMusic } from './music.js';
 import { createVoices } from './voices.js';
+import { depthOf } from '../sim/stages.js';
 
 const VOLUME = 0.65;
 const SOUND_KEY = 'echo-beam-sound';
@@ -48,7 +49,7 @@ export class AudioEngine {
     const danger = Math.max(0, Math.min(1, 1 - state.player.health / 200 + hunters * 0.06 + (state.lastChance === null ? 0 : 0.6)));
     if (!calm) this.voices.follow(state, place, state.rivals.length + 1);
     this.music.setVolume((calm ? 0.7 : 1) * (this.voices.speaking ? 0.45 : 1), now);
-    this.music.tick(now, calm ? 0 : Math.min(4, state.caveIndex + 1), calm ? 0 : danger);
+    this.music.tick(now, calm ? 0 : Math.min(4, depthOf(state.caveIndex) + 1 + (state.caveIndex % 4 > 1 ? 1 : 0)), calm ? 0 : danger);
   }
 
   /** talk: false behind the menu, where the demo race stays quiet. */

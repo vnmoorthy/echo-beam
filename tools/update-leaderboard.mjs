@@ -3,13 +3,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { dailySeed } from '../src/sim/random.js';
 import { replayRun } from '../src/sim/replay.js';
+import { STAGES } from '../src/sim/stages.js';
 
 const ROWS = 25;
 const DAYS = 14;
 
 /** Replays a posted run and returns the board with it added, plus a reply for the player. */
 export function addScore(board, issue) {
-  const run = /E1\.[\w.-]+/.exec(issue.body || '')?.[0];
+  const run = /E2\.[\w.-]+/.exec(issue.body || '')?.[0];
   if (!run) return { board, reply: 'No run found in this post. Finish a run in the game and press **Post score**.' };
   let state;
   try {
@@ -23,7 +24,7 @@ export function addScore(board, issue) {
   const entry = {
     name: issue.user.login,
     score: state.score,
-    stage: state.phase === 'won' ? 5 : state.caveIndex + 1,
+    stage: state.phase === 'won' ? STAGES : state.caveIndex + 1,
     won: state.phase === 'won',
     seconds: Math.round(state.totalRunTime),
     run
@@ -36,7 +37,7 @@ export function addScore(board, issue) {
   next.daily = Object.fromEntries(Object.entries(next.daily).sort().slice(-DAYS));
 
   const place = (rows) => rows.findIndex((row) => row.name === entry.name && row.score === entry.score) + 1;
-  const lines = [`Replayed and confirmed: **${entry.score.toLocaleString('en-US')}** points, stage ${entry.stage}${entry.won ? ', all five caverns' : ''}.`];
+  const lines = [`Replayed and confirmed: **${entry.score.toLocaleString('en-US')}** points, stage ${entry.stage}${entry.won ? ', all twenty stages' : ''}.`];
   if (day) lines.push(place(next.daily[day]) ? `Daily cave ${day}: **#${place(next.daily[day])}**. Other players can now race your ghost.` : `Daily cave ${day}: your earlier score is still your best, or the board is full.`);
   lines.push(place(next.all) ? `All time: **#${place(next.all)}**` : 'All time: not in the top 25, or your earlier score is higher.');
   return { board: next, reply: lines.join('\n\n') };

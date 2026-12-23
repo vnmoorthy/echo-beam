@@ -1,16 +1,15 @@
 import { length } from './math.js';
 import { mulberry32 } from './random.js';
 import { hurtBeam, livingBeams } from './beams.js';
+import { stageRules } from './stages.js';
 
 export const ROCK_WARNING = 1;
 export const ROCK_RADIUS = 36;
-const ROCK_DAMAGE = 42;
-const ROCKS_PER_STAGE = [2, 4, 5, 6, 7];
 
 /** Loose spots in the roof. Each drops on its own beat, after a second of warning. */
 export function placeRocks(seed, index, sample) {
   const random = mulberry32((seed ^ (0x2f6b1d35 * (index + 1))) >>> 0);
-  const count = ROCKS_PER_STAGE[index];
+  const count = stageRules(index).rocks;
   return Array.from({ length: count }, (_, number) => {
     const first = index === 0 ? 0.55 : 0.16;
     const point = sample(first + (0.92 - first) * (number + random() * 0.7) / count);
@@ -30,7 +29,7 @@ export function updateRocks(state) {
     if (first) continue;
     state.events.push({ type: 'rockfall', x: rock.x, y: rock.y });
     for (const beam of livingBeams(state)) {
-      if (length(beam.x - rock.x, beam.y - rock.y) < ROCK_RADIUS) hurtBeam(state, beam, ROCK_DAMAGE, 'rockHit');
+      if (length(beam.x - rock.x, beam.y - rock.y) < ROCK_RADIUS) hurtBeam(state, beam, state.rules.rockDamage, 'rockHit');
     }
   }
 }

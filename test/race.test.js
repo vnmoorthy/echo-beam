@@ -5,6 +5,7 @@ import { boonOffers, BOONS } from '../src/sim/boons.js';
 import { tileCenter } from '../src/sim/cave.js';
 import { atan2, cos, sin } from '../src/sim/math.js';
 import { standings } from '../src/sim/rivals.js';
+import { stageRules, STAGES } from '../src/sim/stages.js';
 import { chooseBoon, startRun, stepSimulation } from '../src/sim/step.js';
 
 function finish(state) {
@@ -14,14 +15,15 @@ function finish(state) {
   stepSimulation(state, 1);
 }
 
-test('every stage ends with a reward and one racer fewer', () => {
+test('all twenty stages end with a reward and one racer fewer, until a new depth', () => {
   const state = startRun(9);
   assert.equal(state.rivals.length, 4);
-  for (let stage = 0; stage < 4; stage += 1) {
+  for (let stage = 0; stage < 19; stage += 1) {
     finish(state);
     assert.equal(state.phase, 'reward');
     const { offers, place, eliminated } = state.stageResult;
     assert.equal(place, 1);
+    assert.ok(offers.every((id) => (state.taken[id] || 0) < BOONS[id].levels));
     assert.equal(eliminated.length, 1);
     assert.equal(new Set(offers).size, 3);
     const before = state.score;
@@ -31,16 +33,16 @@ test('every stage ends with a reward and one racer fewer', () => {
     assert.equal(state.phase, 'playing');
     assert.equal(state.caveIndex, stage + 1);
     assert.equal(state.player.boons[offers[1]] >= 1, true);
-    assert.equal(state.rivals.length, 3 - stage);
+    assert.equal(state.rivals.length, 4 - (stage + 1) % 4, 'rivals drop out, then all return at a new depth');
   }
   finish(state);
   assert.equal(state.phase, 'won');
 });
 
-test('offers are fixed by the seed and skip owned rewards', () => {
-  const owned = { skin: 1, dash: 1, magnet: 1, shield: 1 };
+test('offers are fixed by the seed and skip rewards at their top level', () => {
+  const owned = { skin: 3, dash: 3, magnet: 3, shield: 3, thief: 3 };
   assert.deepEqual(boonOffers(5, 2, owned), boonOffers(5, 2, owned));
-  for (const id of boonOffers(5, 2, owned)) assert.ok(BOONS[id].repeat || !owned[id]);
+  for (const id of boonOffers(5, 2, owned)) assert.ok(!owned[id]);
 });
 
 test('shield and second wind each save the player once', () => {
@@ -111,5 +113,17 @@ test('the portable maths matches the built-in functions', () => {
     const y = Math.sin(angle) * 3;
     const x = Math.cos(angle) * 5;
     assert.ok(Math.abs(atan2(y, x) - Math.atan2(y, x)) < 1e-9);
+  }
+});
+
+test('no rule gets easier from one stage to the next', () => {
+  const shrinks = new Set(['radius', 'lastChance']);
+  for (let index = 1; index < STAGES; index += 1) {
+    const before = stageRules(index - 1);
+    const now = stageRules(index);
+    for (const [name, value] of Object.entries(now)) {
+      if (name === 'width') continue;
+      assert.ok(shrinks.has(name) ? value < before[name] : value >= before[name], `${name} at stage ${index + 1}`);
+    }
   }
 });

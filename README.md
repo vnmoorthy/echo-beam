@@ -1,6 +1,6 @@
 # Echo Beam
 
-You are a beam of light. Race four rivals, your own recorded Echo and other players' ghosts through five generated caverns. It runs in any modern browser, with no libraries and no build step.
+You are a beam of light. Race four rivals, your own recorded Echo and other players' ghosts through twenty generated stages, each harder than the last. It runs in any modern browser, with no libraries and no build step.
 
 **Play:** https://vnmoorthy.github.io/echo-beam/
 
@@ -18,12 +18,13 @@ Open http://localhost:8000. There is no build step and all URLs are relative, so
 
 - **Computer:** steer with arrow keys, WASD or the mouse. Dash with Space.
 - **Phone:** tilt to steer. It is on from the start, and the way you hold the phone when a run begins counts as level. Tap to dash, or drag to take over by touch. iPhones ask for motion access on the first Play tap. Switch tilt off in the menu if you prefer touch.
+- There are twenty stages in five depths: Amber Halls, Crystal Deep, Ember Vaults, Violet Abyss and The Black. Every stage is faster and narrower than the one before, with hotter walls, more falling rocks and more Devourers. A new depth refills your light and brings all four rivals back, faster.
 - Get to the exit. Rivals who go dark are out, and if nobody does, the last one through is. When everyone else has finished you have a few seconds left.
 - Crystals lengthen your trail, which is also your life. From stage 2 it fades by itself.
 - Dash through a rival to steal its light. Bold rivals do the same to you.
 - Watch for walls that burn, orange rings where rocks are about to fall, and Devourers, which hunt the longest trail.
 - Meet your Echo to merge: you take its trail but lose your multiplier.
-- After every stage you get a medal, points for your place, and a choice of one reward in three. Rewards last for the whole run.
+- After every stage you get a medal, points for your place, and a choice of one reward in three. Rewards last for the whole run and most have three levels.
 - Pause with P or Escape, pick a reward with 1, 2 or 3, restart with R, mute with M.
 
 ## Leaderboard and ghosts
@@ -49,7 +50,7 @@ node --test
 - `src/sim` holds the rules. They step 60 times a second, never read the clock, and use their own sine, cosine and arctangent, so that a run replays the same in every browser and on the server.
 - `src/render`, `src/audio`, `src/input` and `src/ui` only read or feed that state.
 - `tools/update-leaderboard.mjs` and `.github/workflows/leaderboard.yml` check posted scores. The board is `leaderboard.json` on the `scores` branch.
-- `test/difficulty.test.js` keeps the game hard but fair: a bot with a person's reaction time must clear stage 1 in most caves and win all five in 6% to 30% of them.
+- `test/difficulty.test.js` keeps the game hard but fair: a bot with a person's reaction time must clear stage 1 in most caves, reach stage 5 in 40% to 80% and stage 9 in 15% to 50%, while a bot with perfect reactions may win all twenty in 8% to 45%. The whole difficulty curve is in `src/sim/stages.js`.
 
 ## Graphics
 
@@ -69,7 +70,7 @@ The recordings are in `assets/voice`. They were made on the ElevenLabs Free plan
 
 ## Music
 
-The soundtrack is written as notes in `src/audio/music.js` and played by Web Audio oscillators. Each stage adds a layer, and danger opens the filter. The music and sound effects use no audio files.
+The soundtrack is written as notes in `src/audio/music.js` and played by Web Audio oscillators. Deeper stages add layers, and danger opens the filter. The music and sound effects use no audio files.
 
 ## How AI was used
 

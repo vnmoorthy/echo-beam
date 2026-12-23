@@ -1,27 +1,25 @@
 import { atan2, cos, length as span, sin } from './math.js';
 import { mulberry32 } from './random.js';
 import { placeRocks } from './rocks.js';
+import { stageRules } from './stages.js';
 
 export const TILE = 40;
 
-const CORRIDOR_RADII = [2.5, 2.25, 2, 1.75, 1.5];
-
 export function cavernSize(index) {
-  const widths = [76, 62, 60, 58, 56];
-  return { width: widths[index], height: 34 };
+  return { width: stageRules(index).width, height: 34 };
 }
 
 export function generateCavern(seed, index) {
   const { width, height } = cavernSize(index);
+  const { radius, turns, devourers: count } = stageRules(index);
   const random = mulberry32((seed ^ (0x9e3779b9 * (index + 1))) >>> 0);
   const grid = Array.from({ length: height }, () => Array(width).fill(1));
   const start = { x: 2, y: 13 + Math.floor(random() * 6) };
   const exit = { x: width - 3, y: 12 + Math.floor(random() * 8) };
   const safeHallEnd = (start.x + 0.5) * TILE + 235 * 6;
-  const path = makeRoute(start, exit, random, index, safeHallEnd / TILE);
+  const path = makeRoute(start, exit, random, index, turns, safeHallEnd / TILE);
   const waypoints = path.map(tileCenter);
   const route = smoothRoute(waypoints, 2);
-  const radius = CORRIDOR_RADII[index];
 
   for (let segment = 1; segment < route.length; segment += 1) {
     carveSegment(grid, route[segment - 1], route[segment], (point) => {
@@ -44,7 +42,6 @@ export function generateCavern(seed, index) {
   shuffle(candidates, random);
   const devourers = [];
   if (index >= 1) {
-    const count = 2 + index;
     for (let number = 0; number < count; number += 1) {
       const cell = candidates[number % candidates.length] || path[Math.floor(path.length * (number + 1) / (count + 1))];
       const point = number === 0 && shortcut ? shortcut[Math.floor(shortcut.length / 2)] : tileCenter(cell);
@@ -79,14 +76,13 @@ export function generateCavern(seed, index) {
   };
 }
 
-function makeRoute(start, exit, random, index, safeHallEnd) {
+function makeRoute(start, exit, random, index, turns, safeHallEnd) {
   const path = [{ ...start }];
   const cursor = { ...start };
   if (index === 0) {
     cursor.x = Math.floor(safeHallEnd);
     path.push({ ...cursor });
   }
-  const turns = 3 + index + (index === 0 ? 1 : 0);
   const firstSide = random() < 0.5 ? -1 : 1;
   for (let turn = 0; turn < turns; turn += 1) {
     cursor.x += turn % 3 === 2 ? -(5 + Math.floor(random() * 2)) : 9 + Math.floor(random() * 3);

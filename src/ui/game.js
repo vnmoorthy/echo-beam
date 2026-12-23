@@ -4,6 +4,7 @@ import { createRenderer } from '../render/renderer.js';
 import { botInput } from '../sim/ai.js';
 import { dailySeed } from '../sim/random.js';
 import { encodeRun, replayRun } from '../sim/replay.js';
+import { depthOf, DEPTHS, STAGES, startsDepth } from '../sim/stages.js';
 import { playerPlace } from '../sim/rivals.js';
 import { STEP } from '../sim/state.js';
 import { chooseBoon, startRun, stepSimulation } from '../sim/step.js';
@@ -190,7 +191,7 @@ export function startGame() {
   function showParts({ score = false, medals = false, offers = [], board: showBoard = false, share = false, again = true, caves = again, settings = again } = {}) {
     elements.resultScore.hidden = !score;
     drawMedals(elements.medals, medals ? places : []);
-    drawOffers(elements.offers, offers, pick);
+    drawOffers(elements.offers, offers, state.taken, pick);
     elements.board.hidden = !showBoard;
     elements.overlay.classList.toggle('reading', showBoard);
     elements.share.hidden = !share;
@@ -213,7 +214,8 @@ export function startGame() {
   function showReward() {
     places.push(state.stageResult.place);
     rewardShownAt = performance.now();
-    elements.title.textContent = `Stage ${state.caveIndex + 1} clear`;
+    const depth = depthOf(state.caveIndex);
+    elements.title.textContent = state.stageResult.returning ? `${DEPTHS[depth]} cleared` : `Stage ${state.caveIndex + 1} clear`;
     elements.detail.textContent = stageText(state.stageResult);
     elements.sentence.textContent = 'Choose your reward';
     showParts({ medals: true, offers: state.stageResult.offers, again: false });
@@ -293,7 +295,7 @@ export function startGame() {
     const rivals = ghostsFor(selectedSeed).map((ghost) => ghost.name);
     elements.detail.textContent = friend?.seed === selectedSeed
       ? `A friend scored ${friend.score.toLocaleString()} here. Race their ghost.`
-      : rivals.length ? `Five stages, four rivals, and the ghosts of ${rivals.join(', ')}.` : 'Five stages, four rivals, and your own last run.';
+      : rivals.length ? `Twenty stages, four rivals, and the ghosts of ${rivals.join(', ')}.` : 'Twenty stages, four rivals, and your own last run.';
     elements.sentence.textContent = '';
     showParts();
     elements.again.textContent = 'Play';
@@ -320,7 +322,7 @@ export function startGame() {
   function updateHud() {
     elements.score.textContent = state.score.toLocaleString();
     elements.multiplier.textContent = `x${state.multiplier.toFixed(1)}`;
-    elements.cavern.textContent = `Stage ${state.caveIndex + 1} of 5`;
+    elements.cavern.textContent = `Stage ${state.caveIndex + 1} of ${STAGES}`;
     elements.trail.style.width = `${Math.max(0, Math.min(100, state.player.health / state.player.maxTrail * 100))}%`;
     if (state.caveFrame % 10 === 1) {
       elements.place.textContent = ordinal(playerPlace(state));
@@ -334,6 +336,8 @@ export function startGame() {
       elements.hint.textContent = '';
     } else if (state.lastChance !== null) {
       elements.hint.textContent = `Last! ${Math.ceil(state.lastChance)}`;
+    } else if (state.caveIndex > 0 && startsDepth(state.caveIndex) && state.caveTime < 3) {
+      elements.hint.textContent = DEPTHS[depthOf(state.caveIndex)];
     } else if (state.time < 10) {
       elements.hint.textContent = state.time < 3.4 ? touch.hint() : state.time < 6.8 ? 'Collect light' : 'Do not finish last';
     } else elements.hint.textContent = '';
@@ -353,12 +357,12 @@ export function startGame() {
   }
 
   function showResult() {
-    elements.title.textContent = state.phase === 'won' ? 'Five Caverns Lit' : 'Light Out';
+    elements.title.textContent = state.phase === 'won' ? 'All Twenty Lit' : 'Light Out';
     elements.resultValue.textContent = state.score.toLocaleString();
     elements.detail.textContent = friend?.seed === state.seed
       ? `Friend ${friend.score.toLocaleString()} · ${state.score > friend.score ? 'you win' : 'they win'}`
       : `Best ${readBest().toLocaleString()} · ${raceSummary(state)}`;
-    elements.sentence.textContent = runSentence(state);
+    elements.sentence.textContent = state.phase === 'won' ? runSentence(state) : `Stage ${state.caveIndex + 1}, ${DEPTHS[depthOf(state.caveIndex)]}. ${runSentence(state)}`;
     showParts({ score: true, medals: true, share: state.score > 0, settings: false });
     elements.again.textContent = 'Again';
     setOverlayVisible(true);

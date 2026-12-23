@@ -52,8 +52,8 @@ test('renderer fallback requires WebGL2 and renderable half-float targets', () =
 });
 
 test('open cave contours contain routes and exclude deep rock', () => {
-  for (let seed = 1; seed <= 20; seed += 1) {
-    for (let cavern = 0; cavern < 5; cavern += 1) {
+  for (let seed = 1; seed <= 8; seed += 1) {
+    for (let cavern = 0; cavern < 20; cavern += 1) {
       const cave = generateCavern(seed, cavern);
       const contours = cavernContours(cave);
       const label = `seed ${seed} cavern ${cavern}`;

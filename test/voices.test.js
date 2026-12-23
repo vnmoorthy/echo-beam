@@ -56,11 +56,11 @@ test('a missing recording is silent and does not block the next line', async () 
 test('each stage opens once, with rivals taking turns', async () => {
   const { context, played, voices } = await loaded();
   const state = { seed: 7, caveIndex: 0, caveFrame: 30, player: { health: 200 }, rivals: [{ color: 'fern' }, { color: 'rosa' }, { color: 'cobalt' }, { color: 'iris' }] };
-  for (let index = 0; index < 5; index += 1) {
+  for (const index of [0, 1, 2, 3, 4, 19]) {
     state.caveIndex = index;
     voices.follow(state, 2, 5);
     voices.follow(state, 2, 5);
-    context.currentTime += 5;
+    context.currentTime += 15;
   }
-  assert.deepEqual(played, ['announcer-start', 'rosa-start', 'cobalt-start', 'iris-start', 'announcer-final']);
+  assert.deepEqual(played, ['announcer-start', 'rosa-start', 'cobalt-start', 'iris-start', 'announcer-welcome', 'announcer-final']);
 });

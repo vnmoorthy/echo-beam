@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { botInput } from '../src/sim/ai.js';
+import { STAGES } from '../src/sim/stages.js';
 import { chooseBoon, startRun, stepSimulation } from '../src/sim/step.js';
 
-const SEEDS = 100;
+const SEEDS = 60;
 const REACTION_FRAMES = 12;
 
 /** The bot steering like a person: 0.2 seconds late, never quite straight, dashing now and then. */
@@ -22,37 +23,41 @@ function personLike(seed) {
 }
 
 function playAll(name, steer) {
-  const result = { firstStage: 0, won: 0, times: [] };
+  const result = { reached: [], won: 0, times: [] };
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     const state = startRun(seed);
     const control = steer(seed);
     while (state.phase === 'playing' || state.phase === 'reward') {
-      if (state.phase === 'reward') chooseBoon(state, seed % 3);
+      if (state.phase === 'reward') chooseBoon(state, (seed + state.caveIndex) % 3);
       state.input = control(state);
       stepSimulation(state, 1);
       state.events.length = 0;
       assert.ok(Number.isFinite(state.player.health) && state.player.health >= 0);
       assert.ok(Number.isFinite(state.player.x) && Number.isFinite(state.player.y));
-      assert.ok(state.frame < 13200, `${name} seed ${seed} never ended`);
+      assert.ok(state.frame < 36000, `${name} seed ${seed} never ended`);
     }
-    if (state.caveIndex > 0) result.firstStage += 1;
+    result.reached.push(state.phase === 'won' ? STAGES + 1 : state.caveIndex + 1);
     if (state.phase !== 'won') continue;
     result.won += 1;
     result.times.push(state.totalRunTime);
   }
-  console.info(`${name}: stage 1 ${result.firstStage}/${SEEDS}, all five ${result.won}/${SEEDS}, wins take ${Math.min(...result.times).toFixed(0)} to ${Math.max(...result.times).toFixed(0)}s`);
-  for (const time of result.times) assert.ok(time > 40 && time < 130, `a winning run took ${time.toFixed(1)}s`);
-  return result;
+  const share = (stage) => Math.round(result.reached.filter((item) => item >= stage).length / SEEDS * 100);
+  console.info(`${name}: reaches ${[2, 5, 9, 13, 17, 20].map((stage) => `stage ${stage} ${share(stage)}%`).join(', ')}, wins ${result.won}/${SEEDS}`);
+  for (const time of result.times) assert.ok(time > 150 && time < 420, `a winning run took ${time.toFixed(1)}s`);
+  return share;
 }
 
-test('a player who reacts instantly wins often, but not always', () => {
-  const { firstStage, won } = playAll('instant bot', () => botInput);
-  assert.ok(firstStage >= 85);
-  assert.ok(won >= 40 && won <= 85);
+test('a player who reacts instantly can win all twenty stages, but not often', () => {
+  const share = playAll('instant bot', () => botInput);
+  assert.ok(share(2) >= 90);
+  assert.ok(share(9) >= 60);
+  assert.ok(share(STAGES + 1) >= 8 && share(STAGES + 1) <= 45);
 });
 
-test('a player who reacts like a person clears stage 1 but seldom wins', () => {
-  const { firstStage, won } = playAll('person-like bot', personLike);
-  assert.ok(firstStage >= 65);
-  assert.ok(won >= 6 && won <= 30);
+test('a player who reacts like a person gets a fair start and a steep climb', () => {
+  const share = playAll('person-like bot', personLike);
+  assert.ok(share(2) >= 70);
+  assert.ok(share(5) >= 40 && share(5) <= 80);
+  assert.ok(share(9) >= 15 && share(9) <= 50);
+  assert.ok(share(17) <= 15);
 });

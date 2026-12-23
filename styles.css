@@ -222,6 +222,19 @@ p {
   font-weight: 750;
 }
 
+#medals.many {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  max-width: 270px;
+}
+
+#medals.many li {
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+}
+
 #medals .gold {
   background: linear-gradient(140deg, #fff0b8, #e79a17);
   color: #3a2200;

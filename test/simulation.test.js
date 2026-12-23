@@ -4,6 +4,7 @@ import { flood, generateCavern, TILE } from '../src/sim/cave.js';
 import { stateHash } from '../src/sim/hash.js';
 import { botInput } from '../src/sim/ai.js';
 import { chooseBoon, startRun, stepSimulation } from '../src/sim/step.js';
+import { stageRules } from '../src/sim/stages.js';
 
 test('same seed and inputs produce an identical hash after 60 seconds', () => {
   const hashes = [];
@@ -20,9 +21,9 @@ test('same seed and inputs produce an identical hash after 60 seconds', () => {
   assert.equal(hashes[0], hashes[1]);
 });
 
-test('300 seeds have five reachable caverns with clear starts and lumens', () => {
-  for (let seed = 1; seed <= 300; seed += 1) {
-    for (let cavern = 0; cavern < 5; cavern += 1) {
+test('100 seeds have twenty reachable stages with clear starts and lumens', () => {
+  for (let seed = 1; seed <= 100; seed += 1) {
+    for (let cavern = 0; cavern < 20; cavern += 1) {
       const cave = generateCavern(seed, cavern);
       assert.equal(cave.grid[cave.start.y][cave.start.x], 0, `seed ${seed} cavern ${cavern} start blocked`);
       assert.equal(cave.grid[cave.exit.y][cave.exit.x], 0, `seed ${seed} cavern ${cavern} exit blocked`);
@@ -34,8 +35,8 @@ test('300 seeds have five reachable caverns with clear starts and lumens', () =>
         const y = Math.floor(lumen.y / TILE);
         assert.ok(reachable.has(`${x},${y}`), `seed ${seed} cavern ${cavern} lumen unreachable`);
       }
-      if (seed <= 40) {
-        assert.ok(countTurns(cave.waypoints) >= 3 + cavern, `seed ${seed} cavern ${cavern} has too few turns`);
+      if (seed <= 20) {
+        assert.ok(countTurns(cave.waypoints) >= stageRules(cavern).turns - 1, `seed ${seed} cavern ${cavern} has too few turns`);
         assert.ok(cave.waypoints.some((point, index) => index > 0 && point.x < cave.waypoints[index - 1].x), `seed ${seed} cavern ${cavern} never turns left`);
         assert.ok(cave.forks.length >= 1, `seed ${seed} cavern ${cavern} has no rejoining fork`);
         if (cavern >= 1) assert.ok(cave.shortcut?.length > 2, `seed ${seed} cavern ${cavern} has no shortcut`);
@@ -78,7 +79,7 @@ test('holding one direction survives twelve seconds but rarely clears cavern 1',
       assert.equal(state.phase, 'playing', `direction ${x},${y} died on seed ${seed} at frame ${state.frame}`);
       assert.ok(state.player.longestStationaryContact < 0.5, `direction ${x},${y} stuck on seed ${seed}`);
       assert.ok(state.player.health > 0);
-      if (seed <= 40) {
+      if (seed <= 20) {
         for (let frame = 720; frame < 13200 && state.phase === 'playing'; frame += 1) {
           stepSimulation(state, 1);
           state.events.length = 0;
@@ -149,8 +150,8 @@ test('beam steps stay bounded with idle, delayed, and dashing bot input', () => 
 });
 
 test('route lumens form curved non-collinear groups', () => {
-  for (let seed = 1; seed <= 100; seed += 1) {
-    for (let cavern = 0; cavern < 5; cavern += 1) {
+  for (let seed = 1; seed <= 40; seed += 1) {
+    for (let cavern = 0; cavern < 20; cavern += 1) {
       const cave = generateCavern(seed, cavern);
       const groups = new Map();
       for (const lumen of cave.lumens) {
@@ -182,7 +183,7 @@ function stepWithBoundedBeams(state, seed, mode) {
   if (state.caveIndex !== caveIndex) return;
   beams.forEach((beam, index) => {
     const distance = Math.hypot(beam.x - previous[index].x, beam.y - previous[index].y);
-    assert.ok(distance <= 24, `${mode} seed ${seed} frame ${state.frame} ${beam.color} moved ${distance.toFixed(2)}px`);
+    assert.ok(distance <= 28, `${mode} seed ${seed} frame ${state.frame} ${beam.color} moved ${distance.toFixed(2)}px`);
   });
 }
 

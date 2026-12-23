@@ -2,6 +2,7 @@ import { botInput } from './ai.js';
 import { flowField, TILE, tileCenter, worldToTile } from './cave.js';
 import { cos, length, sin } from './math.js';
 import { hurtBeam, livingBeams } from './beams.js';
+import { depthOf, startsDepth } from './stages.js';
 import { STEP } from './step-size.js';
 
 /** Four computer racers. Pace is relative to the player's own speed. */
@@ -12,7 +13,6 @@ export const RIVALS = [
   { id: 'iris', name: 'Iris', pace: 0.95, reach: 130, nerve: 1 }
 ];
 const STEAL = 30;
-const LAST_CHANCE = [9, 7, 6, 6, 6];
 const PLACE_BONUS = [600, 350, 200, 100, 50];
 
 export function rivalInput(state, rival) {
@@ -46,7 +46,7 @@ export function updateSteals(state) {
       if (victim === thief || victim === state.echo || victim.invulnerable > 0) continue;
       if (thief !== state.player && victim !== state.player) continue;
       if (!touchesTrail(thief, victim)) continue;
-      const amount = STEAL * (thief.boons.thief ? 2 : 1);
+      const amount = STEAL * (1 + (thief.boons.thief || 0));
       if (!hurtBeam(state, victim, amount / (victim.toughness ?? 1), victim === state.player ? 'robbed' : 'steal')) continue;
       state.events.at(-1).from = thief.color;
       thief.health = Math.min(thief.maxTrail, thief.health + amount);
@@ -107,7 +107,7 @@ export function updateLastChance(state) {
     return;
   }
   if (state.lastChance === null) {
-    state.lastChance = LAST_CHANCE[state.caveIndex];
+    state.lastChance = state.rules.lastChance;
     state.events.push({ type: 'lastChance', x: state.player.x, y: state.player.y });
   }
   state.lastChance = Math.max(0, state.lastChance - STEP);
@@ -129,6 +129,8 @@ export function finishStage(state) {
     eliminated = [last.name];
     next = next.filter((rival) => rival.color !== last.id);
   }
-  const bonus = PLACE_BONUS[place - 1] ?? 50;
-  return { stage: state.caveIndex, place, of: table.length, bonus, eliminated, remaining: next.map((rival) => rival.color) };
+  // Deeper stages pay more. A new depth brings every rival back.
+  const bonus = Math.round((PLACE_BONUS[place - 1] ?? 50) * (1 + depthOf(state.caveIndex) * 0.5));
+  const returning = startsDepth(state.caveIndex + 1);
+  return { stage: state.caveIndex, place, of: table.length, bonus, eliminated, returning, remaining: returning ? RIVALS.map((rival) => rival.id) : next.map((rival) => rival.color) };
 }

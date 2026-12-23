@@ -1,19 +1,14 @@
 import { botInput } from './ai.js';
 import { hurtBeam, livingBeams } from './beams.js';
-import { boonOffers, grantBoon } from './boons.js';
+import { boonLevel, boonOffers, boonValue, grantBoon } from './boons.js';
 import { isWall, TILE, tileCenter } from './cave.js';
 import { atan2, cos, length, sin } from './math.js';
 import { finishStage, rivalInput, updateLastChance, updatePace, updateSteals } from './rivals.js';
 import { updateRocks } from './rocks.js';
 import { createRun, nearPhotoFinish, nextCavern, STEP } from './state.js';
+import { STAGES } from './stages.js';
 
 const BEAM_RADIUS = 7;
-const BASE_SPEED = 235;
-// Later caverns are faster, their walls burn more, and light fades on its own.
-const SPEED_PER_STAGE = 9;
-const WALL_BURN = [14, 20, 26, 32, 38];
-const FADE = [0, 3, 4, 5, 6];
-const DEVOURER_SPEED = 168;
 const DIRECTIONS = 64;
 
 export function startRun(seed, previous = {}) {
@@ -33,6 +28,7 @@ export function chooseBoon(state, choice) {
   const index = offers[choice] ? choice : 0;
   state.picks.push(index);
   state.stageResult = null;
+  state.taken = grantBoon(state.taken, offers[index]);
   nextCavern(state, grantBoon(state.player.boons, offers[index]), remaining);
   state.phase = 'playing';
 }
@@ -59,7 +55,7 @@ function stepOnce(state) {
   const beams = [player, echo, ...state.rivals];
   for (const beam of beams) {
     if (beam.dead || beam.finished) continue;
-    beam.health -= FADE[state.caveIndex] * STEP * (beam.toughness ?? 1);
+    beam.health -= state.rules.fade * boonValue(beam, 'steady', 'fade') * STEP * (beam.toughness ?? 1);
     collectLumens(state, beam);
   }
   for (const beam of beams) updateTrail(beam);
@@ -116,7 +112,7 @@ const EVENT_NAMES = {
 };
 
 function wallBurn(state, beam) {
-  return WALL_BURN[state.caveIndex] * (beam.boons.skin ? 0.5 : 1) * (beam.toughness ?? 1);
+  return state.rules.wallBurn * boonValue(beam, 'skin', 'burn') * (beam.toughness ?? 1);
 }
 
 function moveBeam(state, beam, input, kind) {
@@ -142,15 +138,15 @@ function moveBeam(state, beam, input, kind) {
   }
   if (input.dash && beam.dashCooldown <= 0 && beam.dashTimer <= 0 && beam.health > 28) {
     beam.dashTimer = 0.18;
-    beam.dashCooldown = beam.boons.dash ? 0.42 : 0.65;
-    beam.health -= beam.boons.dash ? 9 : 18;
+    beam.dashCooldown = boonValue(beam, 'dash', 'wait');
+    beam.health -= boonValue(beam, 'dash', 'cost');
     state.events.push({ type: EVENT_NAMES[kind].dash, x: beam.x, y: beam.y });
   }
   beam.dashTimer = Math.max(0, beam.dashTimer - STEP);
   beam.dashCooldown = Math.max(0, beam.dashCooldown - STEP);
   beam.invulnerable = Math.max(0, beam.invulnerable - STEP);
   beam.wallBurnCooldown = Math.max(0, beam.wallBurnCooldown - STEP);
-  const speed = (BASE_SPEED + SPEED_PER_STAGE * state.caveIndex) * beam.pace * (beam.dashTimer > 0 ? 1.85 : 1) * (state.cave.photoFinish ? 1.6 : 1);
+  const speed = state.rules.speed * beam.pace * (beam.dashTimer > 0 ? 1.85 : 1) * (state.cave.photoFinish ? 1.6 : 1);
   const distance = speed * STEP;
   const nextX = beam.x + beam.vx * distance;
   const nextY = beam.y + beam.vy * distance;
@@ -254,11 +250,11 @@ function chooseSlide(cave, beam, input, hitX, hitY) {
 }
 
 function collectLumens(state, beam) {
-  const reach = beam.boons.magnet ? 46 : 22;
+  const reach = boonValue(beam, 'magnet', 'reach');
   for (const lumen of state.cave.lumens) {
     if (lumen.taken || length(beam.x - lumen.x, beam.y - lumen.y) > reach) continue;
     lumen.taken = true;
-    beam.health = Math.min(beam.maxTrail, beam.health + (lumen.rich ? 32 : 18));
+    beam.health = Math.min(beam.maxTrail, beam.health + (lumen.rich ? 32 : 18) + 5 * boonLevel(beam, 'rich'));
     if (beam !== state.player) {
       state.events.push({ type: 'echoLumen', x: lumen.x, y: lumen.y, by: beam.color });
       continue;
@@ -284,7 +280,7 @@ function updateChain(state) {
 /** Devourers hunt the longest trail, whoever it belongs to. */
 function updateDevourers(state) {
   const beams = livingBeams(state);
-  const speed = (DEVOURER_SPEED + state.caveIndex * 6) * STEP;
+  const speed = state.rules.devourerSpeed * STEP;
   for (const devourer of state.cave.devourers) {
     if (!devourer.active) {
       devourer.delay -= STEP;
@@ -378,17 +374,17 @@ function updateExits(state) {
   if (result.beatEcho) {
     result.bonus += 300;
     state.multiplier = Math.min(5, state.multiplier + 0.1);
-    state.aheadFrames = Math.round(length(echo.x - exit.x, echo.y - exit.y) / (BASE_SPEED * STEP));
+    state.aheadFrames = Math.round(length(echo.x - exit.x, echo.y - exit.y) / (state.rules.speed * STEP));
   }
   state.score += result.bonus;
   state.stageResult = result;
-  if (state.caveIndex === 4) {
+  if (state.caveIndex === STAGES - 1) {
     state.phase = 'won';
-    state.score += 1200;
+    state.score += 5000;
     state.events.push({ type: 'win', x: exit.x, y: exit.y });
     return;
   }
-  result.offers = boonOffers(state.seed, state.caveIndex, player.boons);
+  result.offers = boonOffers(state.seed, state.caveIndex, state.taken);
   state.phase = 'reward';
   state.events.push({ type: 'cavern', index: state.caveIndex + 1, place: result.place, x: exit.x, y: exit.y });
 }
@@ -397,7 +393,7 @@ function checkBeamLife(state, beam) {
   if (!Number.isFinite(beam.health) || beam.health < 0) beam.health = 0;
   if (beam.dead || beam.finished || beam.health > 0) return;
   if (beam.boons.wind) {
-    beam.boons = { ...beam.boons, wind: 0 };
+    beam.boons = { ...beam.boons, wind: beam.boons.wind - 1 };
     beam.health = 100;
     beam.invulnerable = 1.5;
     state.flash = 0.6;

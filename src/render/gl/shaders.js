@@ -97,6 +97,7 @@ uniform int uShadowSteps;
 uniform float uDetailLevel;
 uniform float uTime;
 uniform float uCollapseX;
+uniform vec3 uTint;
 const float PI = 3.14159265359;
 const float WALL_HEIGHT = 74.0;
 const mat2 TURN = mat2(0.7986, 0.6018, -0.6018, 0.7986);
@@ -211,7 +212,7 @@ void main() {
   vec2 bump = mix(surface.bump * 1.15, ripple * 0.10 + surface.bump * 0.05, water);
   vec3 normal = normalize(vec3(macro * (1.0 - water) + bump, 1.0));
   float roughness = mix(mix(0.86, 0.40, damp), 0.13, water);
-  surface.albedo *= mix(mix(1.0, 0.68, damp), 0.38, water);
+  surface.albedo *= mix(mix(1.0, 0.68, damp), 0.38, water) * uTint;
 
   float cavity = mix(smoothstep(0.02, 0.55, surface.height) * 0.62 + 0.38, 1.0, water);
   float foot = 1.0 - 0.52 * exp(-pow((d - 32.0) / 17.0, 2.0));

@@ -2,7 +2,8 @@ import { tileCenter } from '../../sim/cave.js';
 import { updateCamera } from '../camera.js';
 import { cavernContours } from '../cave.js';
 import { drawExitArrow, drawNames } from '../markers.js';
-import { RACERS } from '../palette.js';
+import { DEPTH_TINTS, RACERS } from '../palette.js';
+import { depthOf } from '../../sim/stages.js';
 import { spawnParticles, updateParticles } from '../particles.js';
 import { createBeamBatch, createFullscreen, createSpriteBatch, SHAPE } from './batches.js';
 import { buildDistanceField } from './distance.js';
@@ -184,7 +185,8 @@ export function createGLRenderer(canvas, { onContextLost = () => {} } = {}) {
       uShadowSteps: { int: budget.shadowSteps },
       uDetailLevel: Math.max(0, Math.log2(TEXTURE_SIZE / TILE_SPAN * view.uViewSize[0] / canvas.width)),
       uTime: time,
-      uCollapseX: collapsing ? cave.collapsedX : -100000
+      uCollapseX: collapsing ? cave.collapsedX : -100000,
+      uTint: DEPTH_TINTS[depthOf(cave.index)]
     });
   }
 

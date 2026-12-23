@@ -1,6 +1,7 @@
 import { RACERS } from '../render/palette.js';
 import { BOONS } from '../sim/boons.js';
 import { standings } from '../sim/rivals.js';
+import { STAGES } from '../sim/stages.js';
 
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
 const MEDALS = ['gold', 'silver', 'bronze'];
@@ -19,6 +20,7 @@ export function drawStandings(list, state) {
 
 export function drawMedals(list, places) {
   list.hidden = places.length === 0;
+  list.classList.toggle('many', places.length > 8);
   list.replaceChildren(...places.map((place, index) => {
     const item = make('li', String(place));
     item.className = MEDALS[place - 1] ?? 'plain';
@@ -27,12 +29,13 @@ export function drawMedals(list, places) {
   }));
 }
 
-export function drawOffers(container, offers, onPick) {
+/** taken: how often each reward was picked before, shown as its next level. */
+export function drawOffers(container, offers, taken, onPick) {
   container.hidden = offers.length === 0;
   container.replaceChildren(...offers.map((id, index) => {
     const button = make('button');
     button.type = 'button';
-    button.append(make('strong', BOONS[id].name), make('span', BOONS[id].text));
+    button.append(make('strong', taken[id] ? `${BOONS[id].name} ${taken[id] + 1}` : BOONS[id].name), make('span', BOONS[id].text));
     button.addEventListener('click', () => onPick(index));
     return button;
   }));
@@ -49,17 +52,18 @@ export function drawBoard(list, rows, emptyText) {
     item.append(
       make('b', String(index + 1)),
       make('span', String(row.name)),
-      make('small', row.won ? 'All 5 stages' : `Stage ${Number(row.stage)}`),
+      make('small', row.won ? `All ${STAGES} stages` : `Stage ${Number(row.stage)}`),
       make('em', Number(row.score).toLocaleString())
     );
     return item;
   }));
 }
 
-export function stageText({ place, of, bonus, eliminated, beatEcho }) {
+export function stageText({ place, of, bonus, eliminated, beatEcho, returning }) {
   const parts = [`${ordinal(place)} of ${of}`, `+${bonus} points`];
   if (beatEcho) parts.push('beat Echo');
-  if (eliminated.length) parts.push(`${eliminated.join(' and ')} ${eliminated.length > 1 ? 'are' : 'is'} out`);
+  if (returning) parts.push('all four rivals return, faster');
+  else if (eliminated.length) parts.push(`${eliminated.join(' and ')} ${eliminated.length > 1 ? 'are' : 'is'} out`);
   return parts.join(' · ');
 }
 
