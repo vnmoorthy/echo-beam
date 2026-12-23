@@ -13,6 +13,8 @@ export const RIVALS = [
   { id: 'iris', name: 'Iris', pace: 0.95, reach: 130, nerve: 1 }
 ];
 const STEAL = 30;
+// Seconds before the same beam can be robbed again.
+const ROBBED_GUARD = { player: 2, rival: 4 };
 const PLACE_BONUS = [600, 350, 200, 100, 50];
 
 export function rivalInput(state, rival) {
@@ -43,11 +45,12 @@ export function updateSteals(state) {
   for (const thief of beams) {
     if (thief.dashTimer <= 0 || thief === state.echo) continue;
     for (const victim of beams) {
-      if (victim === thief || victim === state.echo || victim.invulnerable > 0) continue;
+      if (victim === thief || victim === state.echo || victim.invulnerable > 0 || victim.robbedGuard > 0) continue;
       if (thief !== state.player && victim !== state.player) continue;
       if (!touchesTrail(thief, victim)) continue;
       const amount = STEAL * (1 + (thief.boons.thief || 0));
       if (!hurtBeam(state, victim, amount / (victim.toughness ?? 1), victim === state.player ? 'robbed' : 'steal')) continue;
+      victim.robbedGuard = victim === state.player ? ROBBED_GUARD.player : ROBBED_GUARD.rival;
       state.events.at(-1).from = thief.color;
       thief.health = Math.min(thief.maxTrail, thief.health + amount);
       if (thief === state.player) state.score += 60;

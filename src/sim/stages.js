@@ -22,7 +22,7 @@ export function stageRules(index) {
     rocks: 2 + Math.ceil(index * 0.35),
     rockDamage: 40 + index,
     lastChance: 9 - index * 0.2,
-    rivalPace: index * 0.0045,
+    rivalPace: index * 0.0052,
     rivalNerve: index * 0.05
   };
 }

@@ -127,3 +127,22 @@ test('no rule gets easier from one stage to the next', () => {
     }
   }
 });
+
+test('a robbed beam is safe from thieves for a while, so ramming cannot win the race alone', () => {
+  const state = startRun(9);
+  const [rival] = state.rivals;
+  const ram = () => {
+    state.player.x = rival.x;
+    state.player.y = rival.y;
+    state.player.dashTimer = 0.18;
+    rival.invulnerable = 0;
+    state.events.length = 0;
+    stepSimulation(state, 1);
+    return state.events.some((event) => event.type === 'steal' && event.by === rival.color);
+  };
+  assert.equal(ram(), true);
+  stepSimulation(state, 60);
+  assert.equal(ram(), false);
+  stepSimulation(state, 180);
+  assert.equal(ram(), true);
+});

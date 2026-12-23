@@ -22,6 +22,7 @@ export function createBeam(cave, color, boons = {}) {
     shield: boons.shield || 0,
     pace: 1,
     invulnerable: 0,
+    robbedGuard: 0,
     dashTimer: 0,
     dashCooldown: 0,
     wallBurnCooldown: 0,

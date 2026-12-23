@@ -145,6 +145,7 @@ function moveBeam(state, beam, input, kind) {
   beam.dashTimer = Math.max(0, beam.dashTimer - STEP);
   beam.dashCooldown = Math.max(0, beam.dashCooldown - STEP);
   beam.invulnerable = Math.max(0, beam.invulnerable - STEP);
+  beam.robbedGuard = Math.max(0, beam.robbedGuard - STEP);
   beam.wallBurnCooldown = Math.max(0, beam.wallBurnCooldown - STEP);
   const speed = state.rules.speed * beam.pace * (beam.dashTimer > 0 ? 1.85 : 1) * (state.cave.photoFinish ? 1.6 : 1);
   const distance = speed * STEP;
