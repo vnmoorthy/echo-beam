@@ -1,4 +1,26 @@
 {
- "daily": {},
- "all": []
+ "all": [
+  {
+   "player": "029d0dcf013da8e2",
+   "name": "Setup test",
+   "score": 146,
+   "stage": 1,
+   "won": false,
+   "seconds": 24,
+   "run": "E3.1ihorjb.ACMWCBAFCgsICAYEBCIC_wJBGgQYAnYDdAF8AnIBdgt6Cn4JgBkCH4AFDgIQAUL_Qv9C_0KJ."
+  }
+ ],
+ "daily": {
+  "2026-12-25": [
+   {
+    "player": "029d0dcf013da8e2",
+    "name": "Setup test",
+    "score": 146,
+    "stage": 1,
+    "won": false,
+    "seconds": 24,
+    "run": "E3.1ihorjb.ACMWCBAFCgsICAYEBCIC_wJBGgQYAnYDdAF8AnIBdgt6Cn4JgBkCH4AFDgIQAUL_Qv9C_0KJ."
+   }
+  ]
+ }
 }
