@@ -2,6 +2,7 @@ import { tileCenter } from '../sim/cave.js';
 import { updateCamera } from './camera.js';
 import { cacheCavern } from './cave.js';
 import { drawExitArrow, drawNames } from './markers.js';
+import { MINE_BLAST } from '../sim/hurdles.js';
 import { RACERS } from './palette.js';
 import { spawnParticles, updateParticles } from './particles.js';
 import { drawSprite, makeGlowSprite, makeLightSprite } from './sprites.js';
@@ -82,6 +83,7 @@ export function createRenderer(canvas) {
     drawExit(state, context, sprites, reducedMotion, openPath);
     drawLumens(state, context, sprites.cyan, reducedMotion, openPath);
     drawRocks(state, context);
+    drawHurdles(state, context);
     for (const ghost of options.ghosts || []) drawSimpleTrail(ghost.beam, RACERS.ghost.css, 0.35, context);
     for (const rival of state.rivals) if (!rival.finished) drawSimpleTrail(rival, RACERS[rival.color].css, rival.dead ? 0.15 : 0.9, context);
     drawTrail(state.echo, context, sprites.red, 'echo', reducedMotion, state.frame, openPath);
@@ -231,6 +233,47 @@ function drawRocks(state, context) {
   context.restore();
 }
 
+function drawHurdles(state, context) {
+  context.save();
+  context.globalCompositeOperation = 'source-over';
+  context.lineCap = 'round';
+  for (const item of state.cave.hurdles) {
+    context.beginPath();
+    context.setLineDash([]);
+    if (item.kind === 'gate') {
+      if (!item.shut && item.warning <= 0) continue;
+      if (!item.shut) context.setLineDash([8, 12]);
+      context.strokeStyle = item.shut ? '#ff5a2a' : `rgba(255,90,42,${item.warning * 0.7})`;
+      context.lineWidth = item.shut ? 7 : 3;
+      context.moveTo(item.x1, item.y1);
+      context.lineTo(item.x2, item.y2);
+    } else if (item.kind === 'blade') {
+      const x = Math.cos(item.angle) * item.arm;
+      const y = Math.sin(item.angle) * item.arm;
+      context.strokeStyle = '#ff5f8c';
+      context.lineWidth = 7;
+      context.moveTo(item.x - x, item.y - y);
+      context.lineTo(item.x + x, item.y + y);
+    } else if (item.kind === 'mine') {
+      if (item.spent) continue;
+      context.strokeStyle = item.fuse === null ? '#ff7a2a' : '#ffffff';
+      context.lineWidth = 4;
+      context.arc(item.x, item.y, item.fuse === null ? 11 : MINE_BLAST, 0, Math.PI * 2);
+    } else {
+      context.strokeStyle = `rgba(200,220,255,${0.08 + item.force * 0.35})`;
+      context.lineWidth = 2;
+      for (let lane = -2; lane <= 2; lane += 1) {
+        const x = item.x - item.pushY * lane * 45;
+        const y = item.y + item.pushX * lane * 45;
+        context.moveTo(x - item.pushX * 60, y - item.pushY * 60);
+        context.lineTo(x + item.pushX * 60, y + item.pushY * 60);
+      }
+    }
+    context.stroke();
+  }
+  context.restore();
+}
+
 function drawLumens(state, context, sprite, reducedMotion, openPath) {
   for (const lumen of state.cave.lumens) {
     if (lumen.taken) continue;
@@ -300,7 +343,7 @@ function drawDevourers(state, context, sprite, openPath) {
 }
 
 function drawCollapse(state, context, openPath, visible) {
-  if (!visible || !state.cave.photoFinish) return;
+  if (!visible || state.cave.collapsedX <= 0) return;
   const x = state.cave.collapsedX;
   context.save();
   context.clip(openPath, 'evenodd');

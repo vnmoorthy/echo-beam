@@ -2,6 +2,7 @@ import { botInput } from './ai.js';
 import { hurtBeam, livingBeams } from './beams.js';
 import { boonLevel, boonOffers, boonValue, grantBoon } from './boons.js';
 import { isWall, TILE, tileCenter } from './cave.js';
+import { updateDark, updateHurdles } from './hurdles.js';
 import { atan2, cos, length, sin } from './math.js';
 import { finishStage, rivalInput, updateLastChance, updatePace, updateSteals } from './rivals.js';
 import { updateRocks } from './rocks.js';
@@ -61,6 +62,8 @@ function stepOnce(state) {
   for (const beam of beams) updateTrail(beam);
   updateDevourers(state);
   updateRocks(state);
+  updateHurdles(state);
+  updateDark(state);
   updateSteals(state);
   handleMerge(state);
   updateChain(state);
@@ -255,7 +258,7 @@ function collectLumens(state, beam) {
   for (const lumen of state.cave.lumens) {
     if (lumen.taken || length(beam.x - lumen.x, beam.y - lumen.y) > reach) continue;
     lumen.taken = true;
-    beam.health = Math.min(beam.maxTrail, beam.health + (lumen.rich ? 32 : 18) + 5 * boonLevel(beam, 'rich'));
+    beam.health = Math.min(beam.maxTrail, beam.health + (lumen.rich ? 32 : 18) * state.rules.crystal + 5 * boonLevel(beam, 'rich'));
     if (beam !== state.player) {
       state.events.push({ type: 'echoLumen', x: lumen.x, y: lumen.y, by: beam.color });
       continue;

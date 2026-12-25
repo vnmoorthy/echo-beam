@@ -50,7 +50,10 @@
       <div class="actions">
         <button id="again" class="primary" type="button">Play</button>
         <div id="share-actions" class="secondary-actions" hidden>
-          <button id="post" class="link strong" type="button">Post score</button>
+          <form id="post">
+            <input id="player-name" type="text" maxlength="16" placeholder="Your name" aria-label="Your name for the leaderboard" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="send">
+            <button type="submit">Post score</button>
+          </form>
           <button id="challenge" class="link strong" type="button">Challenge a friend</button>
         </div>
         <div class="secondary-actions">

@@ -3,6 +3,7 @@ import { updateCamera } from '../camera.js';
 import { cavernContours } from '../cave.js';
 import { drawExitArrow, drawNames } from '../markers.js';
 import { DEPTH_TINTS, RACERS } from '../palette.js';
+import { GUST_RADIUS, MINE_BLAST } from '../../sim/hurdles.js';
 import { depthOf } from '../../sim/stages.js';
 import { spawnParticles, updateParticles } from '../particles.js';
 import { createBeamBatch, createFullscreen, createSpriteBatch, SHAPE } from './batches.js';
@@ -21,6 +22,10 @@ const TILE_SPAN = 540;
 const PLAYER_BEAM = RACERS.player.beam;
 const ECHO_BEAM = RACERS.echo.beam;
 const CRYSTAL = [0.34, 0.74, 1];
+const GATE = [1, 0.2, 0.06];
+const BLADE = [1, 0.32, 0.5];
+const MINE = [1, 0.3, 0.05];
+const DUST = [0.75, 0.85, 1];
 const PARTICLE_COLORS = { cyan: [0.4, 0.82, 1], red: [1, 0.14, 0.03], gold: [1, 0.55, 0.14], dust: [0.34, 0.27, 0.2] };
 
 export function createGLRenderer(canvas, { onContextLost = () => {} } = {}) {
@@ -131,7 +136,7 @@ export function createGLRenderer(canvas, { onContextLost = () => {} } = {}) {
       uCamera: [camera.x - shakeX / camera.scale, camera.y - shakeY / camera.scale],
       uViewSize: [width / camera.scale, height / camera.scale]
     };
-    const collapsing = options.showCollapse !== false && cave.photoFinish;
+    const collapsing = options.showCollapse !== false && cave.collapsedX > 0;
 
     gl.disable(gl.BLEND);
     drawMemory(state, dt);
@@ -186,7 +191,8 @@ export function createGLRenderer(canvas, { onContextLost = () => {} } = {}) {
       uDetailLevel: Math.max(0, Math.log2(TEXTURE_SIZE / TILE_SPAN * view.uViewSize[0] / canvas.width)),
       uTime: time,
       uCollapseX: collapsing ? cave.collapsedX : -100000,
-      uTint: DEPTH_TINTS[depthOf(cave.index)]
+      uTint: DEPTH_TINTS[depthOf(cave.index)],
+      uBlindness: state.rules.blindness
     });
   }
 
@@ -207,6 +213,7 @@ export function createGLRenderer(canvas, { onContextLost = () => {} } = {}) {
     for (const rock of cave.rocks || []) {
       if (rock.warning > 0) sprites.add(SHAPE.rock, rock.x, rock.y, 46, 46, [0.5, 0.42, 0.33], rock.warning, rock.offset);
     }
+    for (const hurdle of cave.hurdles || []) drawHurdle(hurdle, state);
     for (const devourer of cave.devourers) {
       if (devourer.eyes <= 0 && !devourer.active) continue;
       const strength = devourer.active ? 0.97 : Math.max(0.15, devourer.eyes) * 0.8;
@@ -241,6 +248,34 @@ export function createGLRenderer(canvas, { onContextLost = () => {} } = {}) {
     use(programs.sprite, { ...view, uTime: time });
     sprites.draw();
     gl.disable(gl.BLEND);
+  }
+
+  function drawHurdle(item, state) {
+    if (item.kind === 'gate') {
+      const strength = item.shut ? 1 : Math.min(0.99, item.warning);
+      const dx = item.x2 - item.x1;
+      const dy = item.y2 - item.y1;
+      for (const [x, y] of [[item.x1, item.y1], [item.x2, item.y2]]) sprites.add(SHAPE.glow, x, y, 20, 20, GATE, 0.8);
+      if (strength > 0) sprites.add(SHAPE.bar, (item.x1 + item.x2) / 2, (item.y1 + item.y2) / 2, Math.hypot(dx, dy) / 2 + 4, 15, GATE, strength, item.offset, Math.atan2(dy, dx));
+    } else if (item.kind === 'blade') {
+      sprites.add(SHAPE.bar, item.x, item.y, item.arm + 6, 13, BLADE, 1, item.turn, item.angle);
+      sprites.add(SHAPE.glow, item.x, item.y, 24, 24, BLADE, 1.6);
+    } else if (item.kind === 'mine') {
+      if (item.spent) return;
+      const lit = item.fuse !== null;
+      if (lit) sprites.add(SHAPE.ring, item.x, item.y, MINE_BLAST / 0.78, MINE_BLAST / 0.78, MINE, 1.6);
+      sprites.add(SHAPE.mine, item.x, item.y, 25, 25, MINE, lit ? 2 : 1, item.x % 7);
+    } else {
+      // Streaks of dust show which way a gust blows, and how hard.
+      const angle = Math.atan2(item.pushY, item.pushX);
+      for (let streak = 0; streak < 14; streak += 1) {
+        const lane = ((streak * 0.618) % 1) * 2 - 1;
+        const drift = ((state.caveTime * 0.9 + streak * 0.37) % 1) * 2 - 1;
+        const x = item.x + item.pushX * drift * GUST_RADIUS - item.pushY * lane * GUST_RADIUS * 0.85;
+        const y = item.y + item.pushY * drift * GUST_RADIUS + item.pushX * lane * GUST_RADIUS * 0.85;
+        sprites.add(SHAPE.spark, x, y, 34, 3, DUST, (0.15 + item.force * 0.9) * (1 - drift * drift), 0, angle);
+      }
+    }
   }
 
   function drawBloom() {

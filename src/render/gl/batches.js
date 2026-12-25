@@ -4,7 +4,7 @@ const SPRITE_FLOATS = 12;
 const MAX_BEAM_VERTICES = 3072;
 const MAX_SPRITES = 700;
 
-export const SHAPE = { glow: 0, crystal: 1, daylight: 2, devourer: 3, eyes: 4, spark: 5, rock: 6, ring: 7 };
+export const SHAPE = { glow: 0, crystal: 1, daylight: 2, devourer: 3, eyes: 4, spark: 5, rock: 6, ring: 7, bar: 8, mine: 9 };
 
 export function createFullscreen(gl) {
   const vao = gl.createVertexArray();

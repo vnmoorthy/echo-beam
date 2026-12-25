@@ -4,11 +4,11 @@ import { createRenderer } from '../render/renderer.js';
 import { botInput } from '../sim/ai.js';
 import { dailySeed } from '../sim/random.js';
 import { encodeRun, replayRun } from '../sim/replay.js';
-import { depthOf, DEPTHS, STAGES, startsDepth } from '../sim/stages.js';
+import { ARRIVALS, depthOf, DEPTHS, STAGES, startsDepth } from '../sim/stages.js';
 import { playerPlace } from '../sim/rivals.js';
 import { STEP } from '../sim/state.js';
 import { chooseBoon, startRun, stepSimulation } from '../sim/step.js';
-import { createBoard, ghostRuns, postLink, raceLink, readRaceLink } from './board.js';
+import { createBoard, ghostRuns, raceLink, readRaceLink } from './board.js';
 import { createGhosts } from './ghosts.js';
 import { drawBoard, drawMedals, drawOffers, drawStandings, ordinal, stageText } from './panels.js';
 import { raceSummary, runSentence } from './result.js';
@@ -43,6 +43,7 @@ export function startGame() {
     offers: document.querySelector('#offers'),
     share: document.querySelector('#share-actions'),
     post: document.querySelector('#post'),
+    playerName: document.querySelector('#player-name'),
     challenge: document.querySelector('#challenge'),
     sound: document.querySelector('#sound'),
     settings: document.querySelector('#settings'),
@@ -56,13 +57,15 @@ export function startGame() {
   const audio = new AudioEngine();
   const today = new Date().toISOString().slice(0, 10);
   const daily = dailySeed(today);
-  const board = createBoard();
+  const board = createBoard(daily.value);
   const friend = readFriend();
   let selectedSeed = friend?.seed ?? daily.value;
   let ghosts = createGhosts([], selectedSeed);
   let places = [];
   let rewardShownAt = 0;
   let boardOpen = false;
+  let posting = false;
+  let posted = null;
   let state = makeDemo(selectedSeed);
   let menu = true;
   let paused = false;
@@ -110,7 +113,11 @@ export function startGame() {
   elements.openBoard.addEventListener('click', () => openBoard());
   elements.boardToday.addEventListener('click', () => showBoardRows('today'));
   elements.boardAll.addEventListener('click', () => showBoardRows('all'));
-  elements.post.addEventListener('click', postScore);
+  elements.post.addEventListener('submit', (event) => {
+    event.preventDefault();
+    postScore();
+  });
+  elements.playerName.value = board.name;
   elements.challenge.addEventListener('click', challengeFriend);
 
   function readFriend() {
@@ -131,10 +138,33 @@ export function startGame() {
   }
 
   async function postScore() {
-    const run = encodeRun(state);
-    const { url, needsPaste } = postLink(state.score, run);
-    if (needsPaste) await copy(run);
-    window.open(url, '_blank', 'noopener');
+    const finished = state;
+    if (posting || posted === finished) return;
+    if (!elements.playerName.value.trim()) {
+      elements.playerName.focus();
+      return;
+    }
+    posting = true;
+    showPosting();
+    try {
+      const won = finished.phase === 'won';
+      const result = { seed: finished.seed, score: finished.score, stage: won ? STAGES : finished.caveIndex + 1, won, seconds: Math.round(finished.totalRunTime) };
+      if (await board.post(elements.playerName.value, encodeRun(finished), result)) {
+        posted = finished;
+        elements.playerName.blur();
+        if (state === finished) openBoard(finished.seed === daily.value ? 'today' : 'all');
+      } else touch.say('The leaderboard could not be reached. Try again.');
+    } catch (error) {
+      touch.say(error.message);
+    }
+    posting = false;
+    showPosting();
+  }
+
+  function showPosting() {
+    const button = elements.post.querySelector('button');
+    button.disabled = posting || posted === state;
+    button.textContent = posting ? 'Posting' : posted === state ? 'Posted' : 'Post score';
   }
 
   async function challengeFriend() {
@@ -160,15 +190,15 @@ export function startGame() {
     }
   }
 
-  function openBoard() {
+  function openBoard(tab = 'today') {
     boardOpen = true;
     elements.title.textContent = 'Leaderboard';
     elements.detail.textContent = 'Every score is replayed and checked before it counts.';
     elements.sentence.textContent = '';
     showParts({ board: true });
     elements.again.textContent = 'Back';
-    showBoardRows('today');
-    board.load().then(() => {
+    showBoardRows(tab);
+    board.load(() => {
       if (boardOpen) showBoardRows(elements.boardAll.getAttribute('aria-pressed') === 'true' ? 'all' : 'today');
     });
   }
@@ -184,7 +214,7 @@ export function startGame() {
     elements.boardToday.setAttribute('aria-pressed', String(tab === 'today'));
     elements.boardAll.setAttribute('aria-pressed', String(tab === 'all'));
     const rows = tab === 'today' ? board.data.daily[today] || [] : board.data.all;
-    drawBoard(elements.boardRows, rows, board.loaded ? 'No scores yet. Be the first.' : 'The board has not loaded. Check your connection.');
+    drawBoard(elements.boardRows, rows, board.player, board.loaded ? 'No scores yet. Be the first.' : 'The board has not loaded. Check your connection.');
   }
 
   /** Which parts of the overlay this screen uses. */
@@ -336,8 +366,10 @@ export function startGame() {
       elements.hint.textContent = '';
     } else if (state.lastChance !== null) {
       elements.hint.textContent = `Last! ${Math.ceil(state.lastChance)}`;
-    } else if (state.caveIndex > 0 && startsDepth(state.caveIndex) && state.caveTime < 3) {
+    } else if (state.caveIndex > 0 && startsDepth(state.caveIndex) && state.caveTime < 1.6) {
       elements.hint.textContent = DEPTHS[depthOf(state.caveIndex)];
+    } else if (ARRIVALS[state.caveIndex] && state.caveTime < 4.4) {
+      elements.hint.textContent = ARRIVALS[state.caveIndex];
     } else if (state.time < 10) {
       elements.hint.textContent = state.time < 3.4 ? touch.hint() : state.time < 6.8 ? 'Collect light' : 'Do not finish last';
     } else elements.hint.textContent = '';
@@ -363,6 +395,7 @@ export function startGame() {
       ? `Friend ${friend.score.toLocaleString()} · ${state.score > friend.score ? 'you win' : 'they win'}`
       : `Best ${readBest().toLocaleString()} · ${raceSummary(state)}`;
     elements.sentence.textContent = state.phase === 'won' ? runSentence(state) : `Stage ${state.caveIndex + 1}, ${DEPTHS[depthOf(state.caveIndex)]}. ${runSentence(state)}`;
+    showPosting();
     showParts({ score: true, medals: true, share: state.score > 0, settings: false });
     elements.again.textContent = 'Again';
     setOverlayVisible(true);

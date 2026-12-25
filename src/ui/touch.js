@@ -2,7 +2,7 @@ import { createTilt } from '../input/tilt.js';
 
 const TILT_KEY = 'echo-beam-tilt';
 const PULSES = {
-  wallBurn: 25, dash: 12, merge: [30, 40, 30], robbed: 60, rockHit: 80, devourer: 80, steal: [15, 30, 15], cavern: [30, 50, 60], lastChance: [60, 60, 60]
+  wallBurn: 25, dash: 12, merge: [30, 40, 30], robbed: 60, rockHit: 80, hurdleHit: 80, devourer: 80, steal: [15, 30, 15], cavern: [30, 50, 60], lastChance: [60, 60, 60]
 };
 
 /** Everything only a phone needs: tilt switch, on-screen buttons, thumb stick, vibration and wake lock. */

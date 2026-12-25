@@ -16,7 +16,9 @@ export function selectLights(state, limit = 16) {
   };
   const nearest = (items) => items.sort((first, second) => distanceSquared(first, player) - distanceSquared(second, player));
 
-  if (!player.dead) add(player, 112, 800, 2.9, PLAYER_COLOR, 'player');
+  // In the last depth the player sees less and less.
+  const sight = 1 - (state.rules?.blindness || 0) * 0.6;
+  if (!player.dead) add(player, 112, 800 * sight, 2.9, PLAYER_COLOR, 'player');
   if (!echo.dead) add(echo, 80, 420, 3.4, ECHO_COLOR, 'echo');
   add(tileCenter(cave.exit), 130, 560, 3.4, EXIT_COLOR, 'exit');
 

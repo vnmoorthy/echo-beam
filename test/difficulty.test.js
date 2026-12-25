@@ -7,17 +7,17 @@ import { chooseBoon, startRun, stepSimulation } from '../src/sim/step.js';
 const SEEDS = 60;
 const REACTION_FRAMES = 12;
 
-/** The bot steering like a person: 0.2 seconds late, never quite straight, dashing now and then. */
+/** The bot steering like a person: 0.2 seconds late, never quite straight, and judging gates ahead of time. */
 function personLike(seed) {
   const seen = [];
   return (state) => {
-    seen.push(botInput(state));
-    const { x, y } = seen.length > REACTION_FRAMES ? seen.shift() : seen[0];
+    seen.push(botInput(state, state.player, Infinity, REACTION_FRAMES / 60));
+    const { x, y, dash } = seen.length > REACTION_FRAMES ? seen.shift() : seen[0];
     const wobble = Math.sin(state.frame * 0.03 + seed) * 0.35;
     return {
       x: x * Math.cos(wobble) - y * Math.sin(wobble),
       y: x * Math.sin(wobble) + y * Math.cos(wobble),
-      dash: state.frame % 200 === 0 && state.player.health > 150
+      dash: dash || (state.frame % 200 === 0 && state.player.health > 150)
     };
   };
 }
@@ -47,17 +47,17 @@ function playAll(name, steer) {
   return share;
 }
 
-test('a player who reacts instantly can win all twenty stages, but not often', () => {
-  const share = playAll('instant bot', () => botInput);
-  assert.ok(share(2) >= 90);
-  assert.ok(share(9) >= 60);
-  assert.ok(share(STAGES + 1) >= 8 && share(STAGES + 1) <= 45);
+test('perfect reactions reach the deep stages but almost never the end', () => {
+  const share = playAll('instant bot', () => (state) => botInput(state));
+  assert.ok(share(2) >= 85);
+  assert.ok(share(9) >= 40 && share(9) <= 90);
+  assert.ok(share(STAGES + 1) <= 15);
 });
 
-test('a player who reacts like a person gets a fair start and a steep climb', () => {
+test('a player who reacts like a person gets a fair start, then hits a wall', () => {
   const share = playAll('person-like bot', personLike);
-  assert.ok(share(2) >= 70);
-  assert.ok(share(5) >= 40 && share(5) <= 80);
-  assert.ok(share(9) >= 15 && share(9) <= 50);
-  assert.ok(share(17) <= 15);
+  assert.ok(share(2) >= 60);
+  assert.ok(share(5) >= 30 && share(5) <= 65);
+  assert.ok(share(9) >= 8 && share(9) <= 35);
+  assert.ok(share(17) <= 5);
 });

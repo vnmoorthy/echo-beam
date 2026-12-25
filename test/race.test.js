@@ -117,7 +117,7 @@ test('the portable maths matches the built-in functions', () => {
 });
 
 test('no rule gets easier from one stage to the next', () => {
-  const shrinks = new Set(['radius', 'lastChance']);
+  const shrinks = new Set(['radius', 'lastChance', 'crystal']);
   for (let index = 1; index < STAGES; index += 1) {
     const before = stageRules(index - 1);
     const now = stageRules(index);

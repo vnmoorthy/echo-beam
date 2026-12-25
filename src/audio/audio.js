@@ -67,11 +67,19 @@ export class AudioEngine {
       else if (event.type === 'out') this.noise(0.7, 260, 0.12);
       else if (event.type === 'rockfall') this.noise(0.22, 420, 0.1);
       else if (event.type === 'steal') this.blip(523, 0.16, 'square', 0.05);
+      else if (event.type === 'mineFuse') this.blip(1180, 0.12, 'square', 0.035);
+      else if (event.type === 'mineBlast') this.noise(0.5, 380, 0.14);
+      else if (event.type === 'hurdleHit') this.hit();
       else if (event.type === 'robbed' || event.type === 'rockHit') this.blip(120, 0.3, 'sawtooth', 0.11);
       else if (event.type === 'shielded') this.chord([523.25, 783.99], 0.3, 0.07);
       else if (event.type === 'secondWind') this.chord([220, 329.63, 440, 659.25], 0.8, 0.1);
       else if (event.type === 'lastChance') this.chord([466.16, 440, 415.3], 0.4, 0.1);
     }
+  }
+
+  hit() {
+    this.noise(0.22, 1500, 0.12);
+    this.blip(150, 0.32, 'sawtooth', 0.12);
   }
 
   note(event) {

@@ -68,19 +68,19 @@ test('a replayed Echo follows the recorded path exactly while undisturbed', () =
   }
 });
 
-test('holding one direction survives twelve seconds but rarely clears cavern 1', () => {
+test('holding one direction survives eight seconds but rarely clears cavern 1', () => {
   const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
   for (const [x, y] of directions) {
     let clears = 0;
     for (let seed = 1; seed <= 50; seed += 1) {
       const state = startRun(seed);
       state.input = { x, y, dash: false };
-      stepSimulation(state, 720);
+      stepSimulation(state, 480);
       assert.equal(state.phase, 'playing', `direction ${x},${y} died on seed ${seed} at frame ${state.frame}`);
       assert.ok(state.player.longestStationaryContact < 0.5, `direction ${x},${y} stuck on seed ${seed}`);
       assert.ok(state.player.health > 0);
       if (seed <= 20) {
-        for (let frame = 720; frame < 13200 && state.phase === 'playing'; frame += 1) {
+        for (let frame = 480; frame < 13200 && state.phase === 'playing'; frame += 1) {
           stepSimulation(state, 1);
           state.events.length = 0;
         }
@@ -183,7 +183,7 @@ function stepWithBoundedBeams(state, seed, mode) {
   if (state.caveIndex !== caveIndex) return;
   beams.forEach((beam, index) => {
     const distance = Math.hypot(beam.x - previous[index].x, beam.y - previous[index].y);
-    assert.ok(distance <= 28, `${mode} seed ${seed} frame ${state.frame} ${beam.color} moved ${distance.toFixed(2)}px`);
+    assert.ok(distance <= 34, `${mode} seed ${seed} frame ${state.frame} ${beam.color} moved ${distance.toFixed(2)}px`);
   });
 }
 

@@ -1,9 +1,38 @@
-import { length } from './math.js';
+import { bladeAngle, gateAt, MINE_BLAST, toSegment } from './hurdles.js';
+import { cos, length, sin } from './math.js';
 import { ROCK_RADIUS } from './rocks.js';
 import { flowField, TILE, tileCenter, worldToTile } from './cave.js';
 
-/** Steer along the route, picking up crystals within reach and keeping clear of danger. */
-export function botInput(state, beam = state.player, reach = Infinity) {
+/**
+ * Steer along the route, picking up crystals within reach and keeping clear of danger.
+ * lead: how many seconds ahead to judge gates and blades, for a player who reacts late.
+ */
+export function botInput(state, beam = state.player, reach = Infinity, lead = 0) {
+  const plan = steer(state, beam, reach);
+  return { ...plan, dash: dashNeeded(state, beam, plan, lead) };
+}
+
+/** A gate or blade will be in the way by the time the beam gets there. */
+function dashNeeded(state, beam, plan, lead) {
+  const { speed, gateShut } = state.rules;
+  for (const wait of [0.1, 0.16, 0.22]) {
+    const time = wait + lead;
+    const spot = { x: beam.x + plan.x * speed * time, y: beam.y + plan.y * speed * time };
+    for (const item of state.cave.hurdles) {
+      if (item.kind === 'gate') {
+        if (gateAt(item, state.caveTime + time, gateShut).shut && toSegment(spot, item.x1, item.y1, item.x2, item.y2) < 16) return true;
+      } else if (item.kind === 'blade') {
+        const angle = bladeAngle(item, state.caveTime + time);
+        const x = cos(angle) * item.arm;
+        const y = sin(angle) * item.arm;
+        if (toSegment(spot, item.x - x, item.y - y, item.x + x, item.y + y) < 18) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function steer(state, beam, reach) {
   const cave = state.cave;
   const exitPoint = tileCenter(cave.exit);
   const exitField = cave.exitField || (cave.exitField = flowField(cave, exitPoint));
@@ -52,7 +81,9 @@ export function botInput(state, beam = state.player, reach = Infinity) {
     if (!isWallPoint({ x: beam.x + away.x * TILE, y: beam.y + away.y * TILE }, cave)) return { x: away.x, y: away.y, dash: false };
   }
   const rock = state.cave.rocks.find((item) => item.warning > 0.15
-    && length(item.x - beam.x - x * 40, item.y - beam.y - y * 40) < ROCK_RADIUS + 22);
+    && length(item.x - beam.x - x * 40, item.y - beam.y - y * 40) < ROCK_RADIUS + 22)
+    || state.cave.hurdles.find((item) => item.kind === 'mine' && !item.spent
+      && length(item.x - beam.x - x * 60, item.y - beam.y - y * 60) < MINE_BLAST);
   if (rock) {
     // Step around the side it is not on.
     const side = (rock.x - beam.x) * -y + (rock.y - beam.y) * x > 0 ? -1 : 1;

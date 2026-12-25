@@ -41,14 +41,15 @@ export function drawOffers(container, offers, taken, onPick) {
   }));
 }
 
-/** Rows come from GitHub user names, so they are only ever written as text. */
-export function drawBoard(list, rows, emptyText) {
+/** Names are typed by players, so they are only ever written as text. */
+export function drawBoard(list, rows, player, emptyText) {
   if (!rows.length) {
     list.replaceChildren(make('li', emptyText));
     return;
   }
   list.replaceChildren(...rows.map((row, index) => {
     const item = document.createElement('li');
+    item.classList.toggle('mine', row.player === player);
     item.append(
       make('b', String(index + 1)),
       make('span', String(row.name)),

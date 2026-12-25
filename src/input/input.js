@@ -53,6 +53,7 @@ export function createInput(target, { onFirstInput, onSteer, getPointerAnchor, o
   }
 
   function onKeyDown(event) {
+    if (event.target?.tagName === 'INPUT') return;
     const steering = event.code in DIRECTIONS || event.code === 'Space';
     if (steering && event.target?.tagName !== 'BUTTON') event.preventDefault();
     if (event.repeat) return;
@@ -71,7 +72,7 @@ export function createInput(target, { onFirstInput, onSteer, getPointerAnchor, o
 
   function onPointerDown(event) {
     firstInput();
-    if (event.target?.closest?.('button')) return;
+    if (event.target?.closest?.('button, input')) return;
     if (event.target?.tagName === 'CANVAS') event.preventDefault?.();
     const { clientX: x, clientY: y } = event;
     pointers.set(event.pointerId, {

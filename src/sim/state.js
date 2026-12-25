@@ -78,7 +78,7 @@ export function createRun(seed, previous = {}) {
 export function nextCavern(state, boons, rivals) {
   const index = state.caveIndex + 1;
   // A new depth starts with a full light; otherwise most of what is left carries over.
-  const health = startsDepth(index) ? Infinity : Math.max(110, state.player.health * 0.75) + (boons.long || 0) * 40;
+  const health = startsDepth(index) ? Infinity : Math.max(100, state.player.health * 0.7) + (boons.long || 0) * 40;
   enterCavern(state, index, boons, health, rivals);
 }
 

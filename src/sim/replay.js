@@ -1,7 +1,7 @@
 import { STAGES } from './stages.js';
 import { chooseBoon, startRun, stepSimulation } from './step.js';
 
-const VERSION = 'E2';
+const VERSION = 'E3';
 const LONGEST_RUN = 60 * 60 * 15;
 
 /**

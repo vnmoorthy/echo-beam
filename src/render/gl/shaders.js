@@ -98,6 +98,7 @@ uniform float uDetailLevel;
 uniform float uTime;
 uniform float uCollapseX;
 uniform vec3 uTint;
+uniform float uBlindness;
 const float PI = 3.14159265359;
 const float WALL_HEIGHT = 74.0;
 const mat2 TURN = mat2(0.7986, 0.6018, -0.6018, 0.7986);
@@ -249,10 +250,11 @@ void main() {
 
   float memory = texture(uMemory, world / uWorldSize).r;
   float skylight = 0.35 + 0.65 * max(dot(normal, normalize(vec3(-0.45, -0.62, 0.62))), 0.0);
-  color += surface.albedo * vec3(0.110, 0.140, 0.190) * skylight * occlusion * memory;
+  float sight = 1.0 - uBlindness;
+  color += surface.albedo * vec3(0.110, 0.140, 0.190) * skylight * occlusion * memory * sight;
   // Faint cold light everywhere, so the way ahead can be read before the beam reaches it.
   float rim = exp(-abs(d - 4.0) / 9.0);
-  color += surface.albedo * vec3(0.066, 0.092, 0.132) * (skylight * occlusion + rim * 0.9) * (1.0 - memory * 0.7);
+  color += surface.albedo * vec3(0.066, 0.092, 0.132) * (skylight * occlusion + rim * 0.9) * (1.0 - memory * 0.7) * sight;
   color *= 1.0 - smoothstep(18.0, 150.0, -d);
 
   vec2 drift = vec2(uTime * 7.0, -uTime * 3.0);
@@ -431,6 +433,26 @@ void main() {
   } else if (vShape == 7) {
     float ring = exp(-pow((radius - 0.78) * 11.0, 2.0)) * (0.7 + 0.3 * sin(atan(p.y, p.x) * 5.0 + uTime * 3.0));
     fragColor = vec4(vColor.rgb * ring * vColor.a * 1.6, 0.0);
+  } else if (vShape == 8) {
+    // A gate or blade: solid when it hurts, a broken line while it charges up (alpha below 1).
+    float ends = 1.0 - smoothstep(0.93, 1.0, abs(p.x));
+    float crackle = (noise2(vec2(p.x * 9.0 + vSeed, uTime * 9.0)) - 0.5) * 0.5;
+    float core = exp(-pow((p.y + crackle) * 5.0, 2.0));
+    float halo = exp(-p.y * p.y * 5.0) * (1.0 - smoothstep(0.7, 1.0, abs(p.y)));
+    float solid = step(0.995, vColor.a);
+    float broken = mix(step(0.55, fract(p.x * 7.0 - uTime * 1.5)), 1.0, solid);
+    vec3 heat = vColor.rgb * halo * 1.3 + mix(vColor.rgb, vec3(1.0, 0.95, 0.9), 0.6) * core * 3.2;
+    fragColor = vec4(heat * ends * broken * mix(vColor.a * 0.5, 1.0, solid), 0.0);
+  } else if (vShape == 9) {
+    // A mine: a dark spiked shell with a slow heartbeat, white hot once it is lit.
+    float angle = atan(p.y, p.x);
+    float spikes = 0.50 + 0.20 * pow(abs(cos(angle * 4.0)), 7.0);
+    float shell = 1.0 - smoothstep(spikes - 0.05, spikes, radius);
+    float edge = shell * smoothstep(spikes - 0.24, spikes - 0.04, radius);
+    float beat = vColor.a > 1.5 ? 5.0 : 0.6 + 0.9 * pow(0.5 + 0.5 * sin(uTime * 5.0 + vSeed), 6.0);
+    float eye = exp(-radius * radius * 30.0);
+    vec3 metal = vec3(0.10, 0.085, 0.08) * (0.7 + 0.8 * max(0.0, dot(p, vec2(-0.7, -0.7)))) + vec3(0.30, 0.20, 0.14) * edge;
+    fragColor = vec4(metal * shell + vColor.rgb * (eye * 2.6 + exp(-radius * 4.0) * 0.35) * beat, shell);
   } else if (vShape == 5) {
     float spark = exp(-p.y * p.y * 9.0) * exp(-p.x * p.x * 3.0) * cut;
     fragColor = vec4((vColor.rgb * spark * 1.6 + vec3(1.0, 0.92, 0.75) * pow(spark, 4.0) * 1.5) * vColor.a, 0.0);

@@ -1,5 +1,6 @@
 import { atan2, cos, length as span, sin } from './math.js';
 import { mulberry32 } from './random.js';
+import { placeHurdles } from './hurdles.js';
 import { placeRocks } from './rocks.js';
 import { stageRules } from './stages.js';
 
@@ -71,6 +72,7 @@ export function generateCavern(seed, index) {
     lumens,
     devourers,
     rocks: placeRocks(seed, index, (part) => sampleRoute(route, routeLength * part)),
+    hurdles: placeHurdles(seed, index, grid, (part) => sampleRoute(route, routeLength * part)),
     collapsedX: 0,
     photoFinish: false
   };
